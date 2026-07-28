@@ -3,18 +3,20 @@
 Everything in this repo's facet gate ships inert until two admin actions are taken.
 Total effort: ~10 minutes. Until both are done, the gate runs but does not block.
 
-## 1. Add the API key (2 min)
+## 1. Add the Claude credential (2 min)
 
-Settings → Secrets and variables → Actions → **New repository secret**:
+Settings → Secrets and variables → Actions. Add the credential as a repository secret,
+or confirm that an organization secret with this name grants access to this repository:
 
-- `ANTHROPIC_API_KEY` — an Anthropic API key (the adversarial-review job uses the
-  `anthropics/claude-code-action@v1` action). Consider a spend limit on the key;
-  a typical facet review is a few dollars, and the job caps itself at 50 turns.
+- `CLAUDE_CODE_OAUTH_TOKEN` — a Claude Code OAuth token (the adversarial-review job
+  uses the `anthropics/claude-code-action@v1` action). Use a dedicated credential and
+  rotate it according to the repository's secret-management policy. The job caps itself
+  at 50 turns.
 
-The deterministic job needs the RPC secrets the existing CI already has
-(`MAINNET_RPC_URL`, `BASE_RPC_URL`) plus **`AVALANCHE_RPC_URL`, which existing CI
-does not set** — add it while you're here (avalanche fork tests currently ride on
-foundry's default public endpoint, which is flaky).
+The deterministic and adversarial-review jobs need `MAINNET_RPC_URL`, `BASE_RPC_URL`,
+and `AVALANCHE_RPC_URL`. `ARBITRUM_ONE_RPC_URL` is also exposed to the reviewer for the
+existing cross-chain fork tests. Organization-level Actions secrets are sufficient when
+the repository has access to them; a separate GitHub Environment is not required.
 
 ## 2. Make the checks required (3 min)
 
@@ -28,7 +30,7 @@ ever target it) → **Require status checks to pass** → add:
 Notes:
 - Non-facet PRs: the deterministic job passes vacuously and the adversarial review is
   skipped (a skipped check satisfies branch protection). Maintainer PRs aren't slowed.
-- Fork PRs never receive `ANTHROPIC_API_KEY` (the workflow uses the `pull_request`
+- Fork PRs never receive `CLAUDE_CODE_OAUTH_TOKEN` (the workflow uses the `pull_request`
   trigger precisely for this), so the review can't run on them and they cannot merge.
   This is intentional: **external teams get a branch in this repo once their spec is
   approved** (Settings → Collaborators → write access, or a `facet/*` branch-scoped
