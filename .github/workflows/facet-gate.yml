@@ -162,8 +162,20 @@ jobs:
         env:
           RESULT: ${{ steps.review.outputs.structured_output }}
         run: |
+          if [ -z "$RESULT" ]; then
+            echo "Claude review produced no structured verdict."
+            exit 1
+          fi
+          if ! echo "$RESULT" | jq -e '
+            type == "object" and
+            (.violations | type == "array") and
+            (.summary | type == "string")
+          ' >/dev/null; then
+            echo "Claude review produced an invalid structured verdict."
+            exit 1
+          fi
           echo "$RESULT" | jq '.'
-          COUNT=$(echo "$RESULT" | jq '.violations | length')
+          COUNT=$(echo "$RESULT" | jq -r '.violations | length')
           {
             echo "## Adversarial review verdict"
             echo "**Summary:** $(echo "$RESULT" | jq -r '.summary')"
