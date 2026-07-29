@@ -5,17 +5,20 @@ description: Adversarial self-review of a facet against the rulebook — the sam
 
 # Facet Audit
 
-Runs the identical review the CI gate will run, so nothing in CI is a surprise. This is
-not a linter pass — the deterministic rules are `checks/run_all.sh`'s job. This skill is
-the judgment layer: fund-exit enumeration, privilege reachability, spec-vs-code,
-protocol assumptions, and test cross-examination.
+Applies the same rulebook and review methodology as CI. The two sessions are independent,
+so a clean local result does not guarantee the nondeterministic CI judgment. This is not
+a linter pass — the deterministic rules are `checks/run_all.sh`'s job. This skill is the
+judgment layer: fund-exit enumeration, privilege reachability, spec-vs-code, protocol
+assumptions, and test cross-examination.
 
 ## Procedure
 
 1. Load, in this order, and follow them exactly:
    - `standards/FACET_RULEBOOK.md` — the rules and rule IDs.
    - `standards/ADVERSARIAL_REVIEW.md` — the six-step methodology and evidence rules.
-2. Establish the diff: `git diff $(git merge-base HEAD origin/dev)...HEAD`.
+2. Confirm the intended PR target. Record its current tip, compute the merge-base with
+   HEAD, and review `git diff <merge-base>...HEAD`; do not hardcode or silently fall back
+   to a stale `origin/dev`.
 3. Execute Steps 0–6 of the methodology **against your own code as if it were hostile**.
    The temptation to skip steps because "I just wrote this and know it's fine" is
    exactly how the historical bugs shipped (dangling approvals PR #189, missing
@@ -27,7 +30,8 @@ protocol assumptions, and test cross-examination.
 5. Calibrate with the judgment seeds: `checks/fixtures/judgment/` contains planted
    violations that deterministic checks cannot see (S90 unbounded outbound gate-check,
    S91 key/target mismatch, S92 mock-echo test). If your review process wouldn't have
-   caught those three, redo the review — the CI reviewer is validated against them.
+   caught those three, redo the review. CI model/prompt validation against those seeds is
+   a controlled rehearsal requirement, not part of the deterministic self-test.
 
 ## Output
 

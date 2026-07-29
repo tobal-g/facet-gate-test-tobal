@@ -10,6 +10,7 @@ when any finding is produced. Severities mirror standards/FACET_RULEBOOK.md.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -54,8 +55,8 @@ def git(*args, check=True):
 
 def changed_files(base):
     """Return {path: {"status": A|M|D|R, "added": int, "deleted": int}} for base...HEAD."""
-    out = git("diff", "--numstat", "--diff-filter=ADMR", f"{base}...HEAD").stdout
-    status_out = git("diff", "--name-status", f"{base}...HEAD").stdout
+    out = git("diff", "--no-renames", "--numstat", "--diff-filter=ADM", f"{base}...HEAD").stdout
+    status_out = git("diff", "--no-renames", "--name-status", f"{base}...HEAD").stdout
     statuses = {}
     for line in status_out.splitlines():
         parts = line.split("\t")
@@ -160,7 +161,31 @@ def solidity_functions(source):
         yield m.group(1), source[i:j]
 
 
-def report(findings, check_name):
+def report(findings, check_name, applicable=True):
+    output = os.environ.get("FACET_GATE_REPORT")
+    if output:
+        record = {
+            "check": check_name,
+            "applicable": applicable,
+            "head_sha": os.environ.get("FACET_GATE_HEAD_SHA"),
+            "base_sha": os.environ.get("FACET_GATE_BASE_SHA"),
+            "merge_base": os.environ.get("FACET_GATE_MERGE_BASE"),
+            "findings": [
+                {
+                    "rule": f.rule,
+                    "severity": f.severity.lower(),
+                    "path": f.path,
+                    "message": f.message,
+                }
+                for f in findings
+            ],
+        }
+        with open(output, "a") as fh:
+            fh.write(json.dumps(record, separators=(",", ":")) + "\n")
+
+    if not applicable:
+        print(f"✓ {check_name}: no facet directories touched — gate not applicable")
+        return 0
     if findings:
         print(f"\n✗ {check_name}: {len(findings)} finding(s)")
         for f in findings:

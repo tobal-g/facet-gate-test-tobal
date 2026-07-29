@@ -71,6 +71,10 @@ expect_fail "M02 missing spec"        "G-1"  python3 $CHECKS/check_diff_scope.py
 expect_fail "M03 additive violation"  "G-2"  python3 $CHECKS/check_diff_scope.py --manifest $FX/manifests/M03_additive_violation.json
 expect_fail "M04 undeclared dep"      "G-3"  python3 $CHECKS/check_diff_scope.py --manifest $FX/manifests/M04_undeclared_dep.json
 expect_fail "M05 spec touched"        "G-1"  python3 $CHECKS/check_diff_scope.py --manifest $FX/manifests/M05_spec_touch.json
+expect_fail "M07 nested agent config" "G-4"  python3 $CHECKS/check_diff_scope.py --manifest $FX/manifests/M07_nested_agent_instructions.json
+
+echo "── reporting and workflow contracts ──"
+expect_pass "structured gate reporting" python3 $FX/test_reporting.py
 
 echo
 echo "gate self-test: $PASS passed, $FAIL failed"

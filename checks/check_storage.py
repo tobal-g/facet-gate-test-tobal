@@ -128,8 +128,7 @@ def main():
         files = changed_files(args.base)
         dirs = facet_dirs(files)
         if not dirs:
-            print("✓ check_storage: no facet directories touched — gate not applicable")
-            return 0
+            return report([], "check_storage", applicable=False)
         for d in dirs:
             for f in sorted((REPO_ROOT / "src" / "facets" / d).glob("*.sol")):
                 scan_file(f.relative_to(REPO_ROOT).as_posix(), f.read_text(),

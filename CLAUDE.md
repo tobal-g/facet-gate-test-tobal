@@ -12,9 +12,12 @@ Everything is codified — do not infer conventions from partial reading:
 - `standards/FACET_RULEBOOK.md` — the single source of truth for facet requirements.
   Rule IDs (G/S/A/R/V/ST/E/D/T/X) are cited by scripts, CI, and reviewers.
 - `standards/ADVERSARIAL_REVIEW.md` — the review methodology CI applies.
-- Skills: `/facet-spec` → `/facet-scaffold` → `/facet-audit` → `/facet-preflight`
-  (spec-first is a hard gate: `specs/<dir>.md` must be merged before facet code).
-- `./checks/run_all.sh` — the deterministic gate, identical locally and in CI.
+- Start with `/facet-submit`: it detects the current stage, routes to `/facet-spec` ->
+  `/facet-scaffold` -> `/facet-audit` -> `/facet-preflight`, and prepares the canonical
+  PR description when verified evidence is complete. Spec-first is a hard gate:
+  `specs/<dir>.md` must be merged before facet code.
+- `./checks/run_all.sh` — the deterministic gate used locally and in CI once the facet
+  branch is up to date with its target base.
 - Reference implementations: `src/facets/erc4626/` (golden),
   `src/facets/transfer-asset/` (minimal), `src/facets/wrap-proxy-eth/`
   (constructor/immutables). Reference tests: `test/mainnet-fork/Aave.t.sol`.
@@ -24,7 +27,7 @@ Everything is codified — do not infer conventions from partial reading:
 - Build: `forge build --sizes ./src`
 - Test: `FOUNDRY_PROFILE=ci forge test` (fork tests need `MAINNET_RPC_URL`,
   `BASE_RPC_URL`, `AVALANCHE_RPC_URL`)
-- Facet gate: `./checks/run_all.sh [--skip-coverage]`
+- Facet gate: `./checks/run_all.sh --base <actual-merge-base> [--skip-coverage]`
 - Gate self-test: `./checks/fixtures/test_gate.sh`
 
 ## Security-critical invariants (never weaken in any change)
