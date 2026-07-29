@@ -86,7 +86,10 @@ def read_deterministic_report(path, head_sha, base_sha, merge_base):
         for finding in record["findings"]:
             if not isinstance(finding, dict):
                 raise ValueError("deterministic report has a malformed finding")
-            if not all(isinstance(finding.get(key), str) for key in ("rule", "severity", "path")):
+            if not all(
+                isinstance(finding.get(key), str)
+                for key in ("rule", "severity", "path", "message")
+            ):
                 raise ValueError("deterministic finding is incomplete")
             findings.append(finding)
     return findings
@@ -122,18 +125,24 @@ def read_ai_report(path, head_sha, base_sha, merge_base, expected_model, ruleboo
 def render_mechanical_findings(findings, titles):
     grouped = defaultdict(set)
     for finding in findings:
-        grouped[finding["rule"]].add(finding["path"])
+        grouped[(finding["rule"], finding["message"])].add(finding["path"])
     lines = []
-    for rule in sorted(grouped):
+    for rule, message in sorted(grouped):
         prefix = rule.split("-", 1)[0]
         title = titles.get(rule, "Rulebook requirement")
         risk = RULE_RISK_OVERRIDES.get(rule, RULE_RISKS.get(prefix, RULE_RISKS["X"]))
-        paths = ", ".join(f"`{safe_inline(path)}`" for path in sorted(grouped[rule])[:4])
-        extra = len(grouped[rule]) - 4
+        paths = ", ".join(
+            f"`{safe_inline(path)}`" for path in sorted(grouped[(rule, message)])[:4]
+        )
+        extra = len(grouped[(rule, message)]) - 4
         if extra > 0:
             paths += f", and {extra} more"
+        requirement = safe_inline(message, 280)
+        if requirement[-1:] not in ".!?":
+            requirement += "."
         lines.append(
-            f"- **{rule} {safe_inline(title)}** ({paths}): {risk}"
+            f"- **{rule} {safe_inline(title)}** ({paths}): "
+            f"**Requirement:** {requirement} **Why it blocks:** {risk}"
         )
     return lines
 
