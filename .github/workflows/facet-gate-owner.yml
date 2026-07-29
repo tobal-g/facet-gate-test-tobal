@@ -284,17 +284,23 @@ jobs:
             lib/, or .facet-review-input/. Every Grep and Glob must provide an explicit
             path under one of those roots. Do not request any other path or tool.
 
-            Keep the verdict concise. For each violation state the missing or violated
-            requirement and why it creates risk. Do not propose a fix, prescribe an
-            implementation, provide code or snippets, or address the submitter. The
-            stage field identifies where the submission remains incomplete.
+            Keep the verdict brief and non-redundant. Report one violation per distinct
+            root cause; do not repeat the same defect under multiple rule IDs. Choose the
+            strongest directly applicable rule. A separately misleading test may be a
+            distinct finding only when it independently violates the testing rules. Keep
+            the summary, each note, and every requirement and risk at 280 characters or
+            fewer. Use one sentence for the requirement and at most two short sentences
+            for the risk. The gate derives severity from the rulebook; do not output it.
+            Do not propose a fix, prescribe an implementation, provide code or snippets,
+            or address the submitter. The stage identifies where the submission remains
+            incomplete.
           claude_args: |
             --model claude-fable-5
             --max-turns 35
             --tools "Read,Grep,Glob"
             --allowedTools "Read,Grep,Glob"
             --disallowedTools "Edit,Write,Bash,WebFetch,WebSearch,NotebookEdit,Agent"
-            --json-schema '{"type":"object","additionalProperties":false,"properties":{"violations":{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"properties":{"rule":{"type":"string"},"severity":{"enum":["critical","high","medium"]},"file":{"type":"string"},"line":{"type":["integer","null"]},"requirement":{"type":"string"},"risk":{"type":"string"},"stage":{"enum":["spec","implementation","testing","documentation","adversarial-review"]}},"required":["rule","severity","file","line","requirement","risk","stage"]}},"notes":{"type":"array","maxItems":5,"items":{"type":"string"}},"summary":{"type":"string"}},"required":["violations","notes","summary"]}'
+            --json-schema '{"type":"object","additionalProperties":false,"properties":{"violations":{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"properties":{"rule":{"type":"string","pattern":"^[A-Z]+-[0-9]+$","maxLength":20},"file":{"type":"string","minLength":1,"maxLength":300},"line":{"type":["integer","null"],"minimum":1},"requirement":{"type":"string","minLength":1,"maxLength":280},"risk":{"type":"string","minLength":1,"maxLength":280},"stage":{"enum":["spec","implementation","testing","documentation","adversarial-review"]}},"required":["rule","file","line","requirement","risk","stage"]}},"notes":{"type":"array","maxItems":5,"items":{"type":"string","minLength":1,"maxLength":280}},"summary":{"type":"string","minLength":1,"maxLength":280}},"required":["violations","notes","summary"]}'
 
       - name: Validate verdict and model usage
         env:
@@ -303,7 +309,7 @@ jobs:
           python3 checks/validate_ai_review.py
           --execution-file "${{ steps.review.outputs.execution_file }}"
           --action-outcome "${{ steps.review.outcome }}"
-          --expected-model claude-fable-5
+          --requested-model claude-fable-5
           --head-sha "${{ github.event.pull_request.head.sha }}"
           --base-sha "${{ github.event.pull_request.base.sha }}"
           --merge-base "${{ needs.detect.outputs.merge_base }}"
@@ -374,7 +380,7 @@ jobs:
             --head-sha "$HEAD_SHA" \
             --base-sha "$BASE_SHA" \
             --merge-base "$MERGE_BASE" \
-            --expected-model claude-fable-5 \
+            --requested-model claude-fable-5 \
             --run-url "$RUN_URL" \
             --deterministic-report "${{ runner.temp }}/deterministic/deterministic.jsonl" \
             --ai-report "${{ runner.temp }}/adversarial/ai-report.json" \

@@ -59,7 +59,6 @@ def verdict(violations=None):
 def violation():
     return {
         "rule": "R-3",
-        "severity": "critical",
         "file": "src/facets/example/ExampleFacet.sol",
         "line": 42,
         "requirement": "An outbound value path has no enforcing rate-limit decrease.",
@@ -86,16 +85,78 @@ class AiValidationTests(unittest.TestCase):
             )
 
     def test_clean_fable_verdict_passes(self):
-        self.assertEqual(self.run_evaluate(verdict(), execution())["status"], "pass")
+        report_data = self.run_evaluate(verdict(), execution())
+        self.assertEqual(report_data["status"], "pass")
+        self.assertEqual(report_data["requested_model"], MODEL)
+        self.assertEqual(report_data["observed_models"], [MODEL])
+        self.assertFalse(report_data["model_variation"])
 
     def test_confirmed_violation_fails(self):
         report_data = self.run_evaluate(verdict([violation()]), execution())
         self.assertEqual(report_data["status"], "fail")
+        self.assertEqual(report_data["violations"][0]["severity"], "critical")
 
-    def test_fallback_model_fails_closed(self):
+    def test_fallback_model_is_reported_without_rejecting_verdict(self):
         report_data = self.run_evaluate(verdict(), execution(usage_model="claude-opus-4-8"))
+        self.assertEqual(report_data["status"], "pass")
+        self.assertEqual(report_data["observed_models"], ["claude-opus-4-8"])
+        self.assertTrue(report_data["model_variation"])
+
+    def test_initialization_fallback_is_reported_without_rejecting_verdict(self):
+        report_data = self.run_evaluate(verdict(), execution(model="claude-opus-4-8"))
+        self.assertEqual(report_data["status"], "pass")
+        self.assertEqual(report_data["initialized_models"], ["claude-opus-4-8"])
+        self.assertEqual(report_data["observed_models"], [MODEL])
+        self.assertTrue(report_data["model_variation"])
+
+    def test_multiple_used_models_are_reported(self):
+        messages = execution()
+        messages[-1]["modelUsage"]["claude-opus-4-8"] = {"outputTokens": 2}
+        report_data = self.run_evaluate(verdict(), messages)
+        self.assertEqual(report_data["status"], "pass")
+        self.assertEqual(report_data["observed_models"], [MODEL, "claude-opus-4-8"])
+        self.assertTrue(report_data["model_variation"])
+
+    def test_rulebook_derives_severity(self):
+        finding = violation()
+        finding["rule"] = "R-2"
+        report_data = self.run_evaluate(verdict([finding]), execution())
+        self.assertEqual(report_data["status"], "fail")
+        self.assertEqual(report_data["violations"][0]["severity"], "high")
+
+    def test_overlong_risk_fails_closed(self):
+        finding = violation()
+        finding["risk"] = "x" * 281
+        report_data = self.run_evaluate(verdict([finding]), execution())
         self.assertEqual(report_data["status"], "error")
-        self.assertIn("other than", report_data["error"])
+        self.assertIn("exceeds 280", report_data["error"])
+
+    def test_duplicate_violation_fails_closed(self):
+        finding = violation()
+        report_data = self.run_evaluate(verdict([finding, finding.copy()]), execution())
+        self.assertEqual(report_data["status"], "error")
+        self.assertIn("duplicate", report_data["error"])
+
+    def test_missing_error_flag_fails_closed(self):
+        messages = execution()
+        del messages[-1]["is_error"]
+        self.assertEqual(self.run_evaluate(verdict(), messages)["status"], "error")
+
+    def test_non_finite_model_usage_fails_closed(self):
+        self.assertEqual(
+            self.run_evaluate(verdict(), execution(output_tokens=float("nan")))["status"],
+            "error",
+        )
+
+    def test_malformed_assistant_content_fails_closed(self):
+        messages = execution()
+        messages.insert(1, {"type": "assistant", "message": {"content": [{}]}})
+        self.assertEqual(self.run_evaluate(verdict(), messages)["status"], "error")
+
+    def test_missing_message_type_fails_closed(self):
+        messages = execution()
+        messages.insert(1, {})
+        self.assertEqual(self.run_evaluate(verdict(), messages)["status"], "error")
 
     def test_malformed_verdict_fails_closed(self):
         bad = verdict([violation()])
@@ -162,10 +223,15 @@ class StatusCompositionTests(unittest.TestCase):
                     "head_sha": HEAD,
                     "base_sha": BASE,
                     "merge_base": MERGE_BASE,
-                    "model": MODEL,
+                    "requested_model": MODEL,
+                    "initialized_models": [MODEL],
+                    "observed_models": [MODEL],
+                    "model_variation": False,
                     "status": ai_status,
                     "summary": "Review complete.",
-                    "violations": [violation()] if ai_status == "fail" else [],
+                    "violations": [
+                        {**violation(), "severity": "critical"}
+                    ] if ai_status == "fail" else [],
                     "notes": [],
                 }
             )
@@ -181,7 +247,7 @@ class StatusCompositionTests(unittest.TestCase):
             "head_sha": HEAD,
             "base_sha": BASE,
             "merge_base": MERGE_BASE,
-            "expected_model": MODEL,
+            "requested_model": MODEL,
             "run_url": "https://example.test/run/1",
             "rulebook": REPO / "standards" / "FACET_RULEBOOK.md",
             "deterministic_report": deterministic,
@@ -247,6 +313,21 @@ class StatusCompositionTests(unittest.TestCase):
             self.assertEqual(status, "FAIL")
             self.assertIn("R-3", rendered)
             self.assertIn("Why it blocks", rendered)
+            self.assertIn(f"observed `{MODEL}`", rendered)
+
+    def test_fallback_model_is_visible_in_pass_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = self.make_args(tmp)
+            report = json.loads(Path(args.ai_report).read_text())
+            report["observed_models"] = ["claude-opus-4-8"]
+            report["model_variation"] = True
+            Path(args.ai_report).write_text(json.dumps(report))
+            status, _, body = compose(args)
+            rendered = "\n".join(body)
+            self.assertEqual(status, "PASS")
+            self.assertIn(f"initialized `{MODEL}`", rendered)
+            self.assertIn("observed `claude-opus-4-8`", rendered)
+            self.assertIn("Fallback or resolved model identifiers", rendered)
 
     def test_missing_ai_evidence_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -284,6 +365,9 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("needs.deterministic.result == 'success'", workflow)
         self.assertIn("name: Status coordinator", workflow)
         self.assertIn("validate_ai_review.py", workflow)
+        self.assertIn("--requested-model claude-fable-5", workflow)
+        self.assertIn('"maxLength":280', workflow)
+        self.assertIn("one violation per distinct", workflow)
         self.assertNotIn("anthropics/claude-code-action@v1", workflow)
         self.assertIn("pull_request_target:", workflow)
         self.assertIn("name: 'Facet Gate / Gate status'", workflow)

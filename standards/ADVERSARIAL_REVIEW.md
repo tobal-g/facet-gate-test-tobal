@@ -123,8 +123,12 @@ neither has alone.
 
 ## Verdict
 
-- **violations**: only CONFIRMED findings, each with rule ID, severity from the rulebook,
-  file:line, and the concrete failure path. Any violation ⇒ the gate fails.
+- **violations**: only CONFIRMED findings, each with a rule ID, file:line, violated
+  requirement, concrete risk, and incomplete stage. The deterministic validator assigns
+  severity from the rulebook. Any violation ⇒ the gate fails.
+- Report one violation per distinct root cause. Do not repeat a defect under several rule
+  IDs; choose the strongest directly applicable rule. A misleading test is a separate
+  finding only when it independently violates the testing rules.
 - **notes**: suspicions you could not confirm, spec ambiguities, and observations for
   human reviewers. Notes do not fail the gate; they are the tiebreaker material for the
   humans who review a green PR.
@@ -134,3 +138,4 @@ neither has alone.
 - Gate feedback states the violated requirement and why it matters. It does not propose
   code, snippets, patches, or a specific implementation; submitters and human reviewers
   retain implementation judgment.
+- Keep the summary, each note, and every requirement and risk at 280 characters or fewer.

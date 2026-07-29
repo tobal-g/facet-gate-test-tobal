@@ -95,7 +95,7 @@ def read_deterministic_report(path, head_sha, base_sha, merge_base):
     return findings
 
 
-def read_ai_report(path, head_sha, base_sha, merge_base, expected_model, rulebook):
+def read_ai_report(path, head_sha, base_sha, merge_base, requested_model, rulebook):
     if not path or not Path(path).is_file():
         raise ValueError("adversarial review report is missing")
     report = json.loads(Path(path).read_text())
@@ -104,14 +104,41 @@ def read_ai_report(path, head_sha, base_sha, merge_base, expected_model, ruleboo
         or report.get("head_sha") != head_sha
         or report.get("base_sha") != base_sha
         or report.get("merge_base") != merge_base
-        or report.get("model") != expected_model
+        or report.get("requested_model") != requested_model
+        or not isinstance(report.get("initialized_models"), list)
+        or not all(isinstance(model, str) for model in report["initialized_models"])
+        or not isinstance(report.get("observed_models"), list)
+        or not all(isinstance(model, str) for model in report["observed_models"])
+        or not isinstance(report.get("model_variation"), bool)
     ):
         raise ValueError("adversarial review report is stale or malformed")
     if report.get("status") not in {"pass", "fail", "error"}:
         raise ValueError("adversarial review status is invalid")
     if report["status"] in {"pass", "fail"}:
+        if not report["initialized_models"] or not report["observed_models"]:
+            raise ValueError("adversarial review model evidence is missing")
+        expected_variation = (
+            report["initialized_models"] != [requested_model]
+            or report["observed_models"] != [requested_model]
+        )
+        if report["model_variation"] is not expected_variation:
+            raise ValueError("adversarial review model variation is inconsistent")
+        violations = report.get("violations")
+        if not isinstance(violations, list) or not all(
+            isinstance(violation, dict) for violation in violations
+        ):
+            raise ValueError("adversarial review violations are malformed")
         verdict = validate_verdict(
-            json.dumps({key: report.get(key) for key in ("violations", "notes", "summary")}),
+            json.dumps(
+                {
+                    "violations": [
+                        {key: value for key, value in violation.items() if key != "severity"}
+                        for violation in violations
+                    ],
+                    "notes": report.get("notes"),
+                    "summary": report.get("summary"),
+                }
+            ),
             load_rule_severities(rulebook),
         )
         if (report["status"] == "pass") != (len(verdict["violations"]) == 0):
@@ -120,6 +147,25 @@ def read_ai_report(path, head_sha, base_sha, merge_base, expected_model, ruleboo
     elif not isinstance(report.get("error"), str):
         raise ValueError("adversarial review error is malformed")
     return report
+
+
+def render_model_usage(report):
+    requested = safe_inline(report["requested_model"])
+    initialized = ", ".join(
+        f"`{safe_inline(model)}`" for model in report["initialized_models"]
+    )
+    observed = ", ".join(f"`{safe_inline(model)}`" for model in report["observed_models"])
+    initialized = initialized or "unavailable"
+    observed = observed or "unavailable"
+    suffix = (
+        " Fallback or resolved model identifiers were used."
+        if report["model_variation"]
+        else ""
+    )
+    return (
+        f"**Model:** requested `{requested}`; initialized {initialized}; "
+        f"observed {observed}.{suffix}"
+    )
 
 
 def render_mechanical_findings(findings, titles):
@@ -247,7 +293,7 @@ def compose(args):
             args.head_sha,
             args.base_sha,
             args.merge_base,
-            args.expected_model,
+            args.requested_model,
             args.rulebook,
         )
     except (OSError, ValueError, json.JSONDecodeError):
@@ -258,8 +304,10 @@ def compose(args):
         body = header + [
             "**Stage:** Adversarial review",
             "",
-            "Required Claude Fable 5 review evidence is missing, malformed, unavailable, or includes unapproved model usage. A missing review cannot approve a facet.",
+            "Required Claude review evidence is missing, malformed, or unavailable. A missing review cannot approve a facet.",
         ]
+        if ai_report is not None:
+            body.extend(["", render_model_usage(ai_report)])
         return status, facet, body
 
     if ai_report["status"] == "fail" or ai_report.get("violations"):
@@ -270,13 +318,17 @@ def compose(args):
             f"**Summary:** {safe_inline(ai_report['summary'], 280)}",
             "",
             *render_ai_findings(ai_report),
+            "",
+            render_model_usage(ai_report),
         ]
     elif args.ai_result == "success":
         status = "PASS"
         body = header + [
             "**Stage:** Automated gate complete",
             "",
-            "Mechanical checks, seeded-defect self-tests, and the Claude Fable 5 adversarial review passed for this commit.",
+            "Mechanical checks, seeded-defect self-tests, and the Claude adversarial review passed for this commit.",
+            "",
+            render_model_usage(ai_report),
             "",
             "Human maintainer review is still required.",
         ]
@@ -285,7 +337,7 @@ def compose(args):
         body = header + [
             "**Stage:** Adversarial review",
             "",
-            "Required Claude Fable 5 review evidence is incomplete. A missing review cannot approve a facet.",
+            "Required Claude review evidence is incomplete. A missing review cannot approve a facet.",
         ]
 
     notes = ai_report.get("notes", [])
@@ -308,7 +360,7 @@ def main():
     parser.add_argument("--head-sha", required=True)
     parser.add_argument("--base-sha", required=True)
     parser.add_argument("--merge-base", required=True)
-    parser.add_argument("--expected-model", default="claude-fable-5")
+    parser.add_argument("--requested-model", default="claude-fable-5")
     parser.add_argument("--run-url", required=True)
     parser.add_argument("--rulebook", default="standards/FACET_RULEBOOK.md")
     parser.add_argument("--deterministic-report")
