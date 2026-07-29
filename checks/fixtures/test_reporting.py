@@ -197,20 +197,20 @@ class StatusCompositionTests(unittest.TestCase):
             self.assertTrue(facet)
             self.assertIn("Human maintainer review is still required.", body)
 
-    def test_mechanical_failure_is_reported_without_ai(self):
+    def test_mechanical_failure_reports_exact_message_without_ai(self):
         with tempfile.TemporaryDirectory() as tmp:
             finding = {
                 "rule": "G-1",
                 "severity": "critical",
                 "path": "specs/example.md",
-                "message": "ignored in concise output",
+                "message": "approved spec is missing",
             }
             status, _, body = compose(self.make_args(tmp, findings=[finding], ai_result="skipped"))
             rendered = "\n".join(body)
             self.assertEqual(status, "FAIL")
             self.assertIn("G-1 Approved spec exists before code", rendered)
+            self.assertIn("**Requirement:** approved spec is missing.", rendered)
             self.assertIn("did not run", rendered)
-            self.assertNotIn("ignored in concise output", rendered)
 
     def test_g5_reports_incomplete_facet_risk(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -223,8 +223,22 @@ class StatusCompositionTests(unittest.TestCase):
             status, _, body = compose(self.make_args(tmp, findings=[finding], ai_result="skipped"))
             rendered = "\n".join(body)
             self.assertEqual(status, "FAIL")
-            self.assertIn("Unfinished or debugging artifacts", rendered)
+            self.assertIn("**Requirement:** TODO marker - facet PRs ship complete.", rendered)
+            self.assertIn("**Why it blocks:** Unfinished or debugging artifacts", rendered)
             self.assertNotIn("approved scope or review provenance", rendered)
+
+    def test_missing_deterministic_message_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            finding = {
+                "rule": "G-5",
+                "severity": "high",
+                "path": "src/facets/example/ExampleFacet.sol",
+            }
+            status, _, body = compose(self.make_args(tmp, findings=[finding], ai_result="skipped"))
+            rendered = "\n".join(body)
+            self.assertEqual(status, "FAIL")
+            self.assertIn("deterministic evidence is missing or invalid", rendered)
+            self.assertNotIn("G-5 Facet PRs ship complete", rendered)
 
     def test_judgment_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
