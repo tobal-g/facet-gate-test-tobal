@@ -33,6 +33,10 @@ RULE_RISKS = {
     "X": "The adversarial review could not establish a required security property.",
 }
 
+RULE_RISK_OVERRIDES = {
+    "G-5": "Unfinished or debugging artifacts make the facet incomplete and not ready for security review.",
+}
+
 
 def as_bool(value):
     if value not in {"true", "false"}:
@@ -123,12 +127,13 @@ def render_mechanical_findings(findings, titles):
     for rule in sorted(grouped):
         prefix = rule.split("-", 1)[0]
         title = titles.get(rule, "Rulebook requirement")
+        risk = RULE_RISK_OVERRIDES.get(rule, RULE_RISKS.get(prefix, RULE_RISKS["X"]))
         paths = ", ".join(f"`{safe_inline(path)}`" for path in sorted(grouped[rule])[:4])
         extra = len(grouped[rule]) - 4
         if extra > 0:
             paths += f", and {extra} more"
         lines.append(
-            f"- **{rule} {safe_inline(title)}** ({paths}): {RULE_RISKS.get(prefix, RULE_RISKS['X'])}"
+            f"- **{rule} {safe_inline(title)}** ({paths}): {risk}"
         )
     return lines
 

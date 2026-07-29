@@ -212,6 +212,20 @@ class StatusCompositionTests(unittest.TestCase):
             self.assertIn("did not run", rendered)
             self.assertNotIn("ignored in concise output", rendered)
 
+    def test_g5_reports_incomplete_facet_risk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            finding = {
+                "rule": "G-5",
+                "severity": "high",
+                "path": "src/facets/example/ExampleFacet.sol",
+                "message": "TODO marker - facet PRs ship complete",
+            }
+            status, _, body = compose(self.make_args(tmp, findings=[finding], ai_result="skipped"))
+            rendered = "\n".join(body)
+            self.assertEqual(status, "FAIL")
+            self.assertIn("Unfinished or debugging artifacts", rendered)
+            self.assertNotIn("approved scope or review provenance", rendered)
+
     def test_judgment_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             status, _, body = compose(self.make_args(tmp, ai_status="fail"))
