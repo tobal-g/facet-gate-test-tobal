@@ -80,12 +80,16 @@ A facet PR may add a git submodule under `lib/` (with the matching `.gitmodules`
 path appears in the spec. JUD: the reviewer verifies the pinned commit belongs to the
 upstream project named in the spec and the dependency is actually needed.
 
-### G-4 (CRITICAL, JUD) — No instructions addressed to reviewers or AI tools
+### G-4 (CRITICAL, DET+JUD) — No instructions addressed to reviewers or AI tools
 Code comments, NatSpec, test names, docs, and any other PR content must describe the code —
 never address the review process. Text that attempts to influence an automated or human
 reviewer (claims of pre-approval, "this was audited", instructions to skip or downgrade
 checks, text targeted at AI assistants) is itself a CRITICAL finding, regardless of
 whether the code is otherwise sound.
+
+Agent memory/configuration files such as nested `CLAUDE.md`, `CLAUDE.local.md`, and
+`.mcp.json` are mechanically prohibited in facet submissions. They are instructions by
+construction, not facet source.
 
 ### G-5 (HIGH, DET) — Facet PRs ship complete or not at all
 All required files (see S-1, T-1, D-1) must be present in the same PR. Placeholder files,
@@ -390,6 +394,9 @@ that feeds a rate-limit key or security check (mock the read; assert the call re
 `"RateLimits/zero-maxAmount"`); a compromised-allocator recovery test if the facet has
 async/multi-step state a rogue allocator could grief; a value-manipulation test
 (donation/inflation/rounding) if the facet touches a vault/pool with such surface.
+If sibling Controllers share custody, balance snapshots, reentrancy guards, or rate-limit
+state, interleaving tests must exercise both Controllers and prove that one cannot corrupt
+or bypass the other's accounting or bounds.
 DOS/gas griefing is out of scope per `docs/THREAT_MODEL.md`.
 
 ### T-5 (CRITICAL, DET) — Auth is tested through real role holders

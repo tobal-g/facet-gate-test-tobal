@@ -1,62 +1,148 @@
-# Facet Gate — Activation Guide (repo admins)
+# Facet Gate Activation Guide
 
-Everything in this repo's facet gate ships inert until two admin actions are taken.
-Total effort: ~10 minutes. Until both are done, the gate runs but does not block.
+The gate is enforceable only after credentials and branch protection are configured.
+The workflow itself remains fail closed when Claude, model evidence, deterministic
+evidence, or comment delivery is unavailable.
 
-## 1. Add the Claude credential (2 min)
+## 1. Configure Claude Fable 5
 
-Settings → Secrets and variables → Actions. Add the credential as a repository secret,
-or confirm that an organization secret with this name grants access to this repository:
+Add `CLAUDE_CODE_OAUTH_TOKEN` under Settings -> Secrets and variables -> Actions. Use a
+dedicated Claude Code OAuth credential with access to `claude-fable-5`.
 
-- `CLAUDE_CODE_OAUTH_TOKEN` — a Claude Code OAuth token (the adversarial-review job
-  uses the `anthropics/claude-code-action@v1` action). Use a dedicated credential and
-  rotate it according to the repository's secret-management policy. The job caps itself
-  at 50 turns.
+The workflow pins:
 
-The deterministic and adversarial-review jobs need `MAINNET_RPC_URL`, `BASE_RPC_URL`,
-and `AVALANCHE_RPC_URL`. `ARBITRUM_ONE_RPC_URL` is also exposed to the reviewer for the
-existing cross-chain fork tests. Organization-level Actions secrets are sufficient when
-the repository has access to them; a separate GitHub Environment is not required.
+- `anthropics/claude-code-action` to commit
+  `be7b93b1907a4abad570368f3c74b6fe3807510b` (`v1.0.183` at configuration time).
+- `--model claude-fable-5` explicitly.
+- Read-only `Read`, `Grep`, and `Glob` tools. Claude cannot run PR code.
+- A 35-turn limit and a 15-minute job timeout.
 
-## 2. Make the checks required (3 min)
+The validator checks both the initialization model and actual `modelUsage` in the action
+execution record. Any missing metadata or use of another model, including an automatic
+safety fallback, fails the gate. Do not substitute a different model when Fable is
+unavailable. Fable requires a compatible account entitlement and is unavailable under
+Anthropic zero-data-retention mode; prove the account configuration in rehearsal logs.
 
-Settings → Branches → branch protection rule for `dev` (and `master` if facet PRs can
-ever target it) → **Require status checks to pass** → add:
+## 2. Configure RPC Credentials
 
-- `Facet Gate / Deterministic checks`
-- `Facet Gate / Gate self-test (seeded defects)`
-- `Facet Gate / Adversarial review`
+The deterministic facet-coverage job uses:
 
-Notes:
-- Non-facet PRs: the deterministic job passes vacuously and the adversarial review is
-  skipped (a skipped check satisfies branch protection). Maintainer PRs aren't slowed.
-- Fork PRs never receive `CLAUDE_CODE_OAUTH_TOKEN` (the workflow uses the `pull_request`
-  trigger precisely for this), so the review can't run on them and they cannot merge.
-  This is intentional: **external teams get a branch in this repo once their spec is
-  approved** (Settings → Collaborators → write access, or a `facet/*` branch-scoped
-  ruleset). Spec approval is the trust decision; branch access is its implementation.
+- `MAINNET_RPC_URL`
+- `BASE_RPC_URL`
+- `AVALANCHE_RPC_URL`
 
-## 3. Operating model (context, not action)
+These values are exposed to Foundry processes controlled by same-repository PR code.
+They can be disclosed or consumed by a malicious submission. The current operating
+decision accepts that risk to preserve automatic fork coverage. Use dedicated,
+revocable, tightly rate-limited provider credentials; never reuse credentials that grant
+administrative or unrelated infrastructure access. Claude's credential-bearing job does
+not receive RPC values and does not execute tests.
 
-- The rulebook (`standards/FACET_RULEBOOK.md`) is owned by whoever maintains this repo.
-  Every change to `standards/` or `checks/` must keep
-  `./checks/fixtures/test_gate.sh` green — CI runs it on every PR, which forces rules,
-  scripts, and seeded fixtures to evolve together (this is the anti-rot mechanism).
-- No per-PR waivers exist by design. Pattern changes land as rulebook PRs first.
-  Grandfathered deviations live in `checks/exceptions.json`, scoped rule+file, with
-  rationale — extend it only via standards PRs.
-- Humans review only green PRs. The gate's findings comment (posted on the PR) is the
-  starting point; `notes` in the verdict are the unconfirmed suspicions worth a look.
-- Open item at handoff: T-7's 100%-coverage bar was validated mechanically but not yet
-  against a full fork run (local archive-RPC limits). The first facet PR — or a dry
-  run of `python3 checks/check_coverage.py --base origin/dev~1` on a facet-touching
-  commit in CI — confirms it. If the golden facet can't reach 100% branch, tune the
-  bar via a standards PR (`--min-branch` flag in `checks/run_all.sh` + rulebook T-7).
+Fork facet PRs cannot receive the required credentials or Claude token and therefore
+fail closed at the adversarial-review stage. The supported submission model remains a
+same-repository branch granted after spec approval.
 
-## 4. Cost & noise controls
+## 3. Require The Protected Workflow
 
-- The review job is path-gated (runs only when `src/facets/**` changes) and
-  concurrency-capped per PR (new pushes cancel stale runs).
-- `--max-turns 50` bounds each review; the structured-output schema prevents
-  free-form verdicts.
-- If a review job flakes (API outage), re-run the single job from the Checks tab.
+For the `dev` ruleset, configure **Require workflows to pass before merging** and bind it
+to the protected default-branch version of `.github/workflows/facet-gate-owner.yml`. Do
+not rely only on a required status context: contributor workflows use the same GitHub
+Actions App and can forge a same-named check.
+
+The owner workflow exposes one user-facing custom status:
+
+- `Facet Gate / Gate status`
+
+Do not require the intermediate deterministic, self-test, detection, or adversarial job
+names. The protected workflow creates `Gate status` as a custom check on the PR head; it
+is the canonical aggregate for facet and non-facet PRs.
+For facet PRs it passes only when mechanical checks, the seeded-defect self-test, strict
+Claude output validation, exact Fable model validation, and the adversarial verdict all
+pass for the current head SHA.
+
+The workflow maintains one bot-authored `<!-- facet-gate-status -->` comment. Each push
+replaces its content and binds it to the reviewed SHA and workflow run. A reverted facet
+diff updates an existing comment to not applicable rather than leaving a stale PASS.
+
+Enable the branch-protection option requiring branches to be up to date before merge.
+Each result is bound to the event base SHA; without strict update enforcement, a later
+`dev` policy/spec/code change does not by itself rerun `pull_request_target` for an
+unchanged PR head.
+
+Protect `.github/workflows/facet-gate-owner.yml`, `checks/`, and `standards/` with required
+maintainer ownership/review and no contributor bypass. The protected workflow prevents a
+PR from changing the running gate, but policy changes still become trusted after merge.
+
+If the repository plan does not support required workflows, a dedicated GitHub App must
+own the required check. A same-App branch-protection context is not a sufficient
+authenticity boundary.
+
+### Staged activation
+
+1. Keep the current three legacy checks required while landing the new owner workflow,
+   scripts, tests, docs, and skills. The new `pull_request_target` file must exist on the
+   protected base before it can own a run.
+2. On a follow-up non-facet PR, verify the protected owner workflow and custom head check,
+   then enable the required-workflow ruleset and strict up-to-date enforcement.
+3. Retire the legacy `pull_request` gate and remove its three required contexts only after
+   the owner workflow is enforced. Never switch the required context before step 1 merges.
+
+## 4. Operating Model
+
+- A protected-base `pull_request_target` workflow runs on `opened`, `synchronize`, and
+  `reopened` PR events targeting `dev`. PRs cannot replace the workflow that creates the
+  required head check.
+- Claude waits for deterministic checks and the gate self-test to pass. Mechanical
+  failures are reported without starting a billable model session.
+- Per-PR concurrency cancels stale in-progress runs. The final job treats canceled,
+  skipped, missing, malformed, or stale required evidence as failure.
+- Cancellation can leave an older custom check visibly pending; it remains merge-blocking
+  and the superseding run creates the current check. Re-run the owner workflow if no
+  superseding run exists.
+- The protected base version of `checks/` evaluates facet PRs. A facet cannot modify the
+  scripts that judge it. Changes to `checks/`, `standards/`, or the gate workflow run the
+  proposed seeded-defect self-test as a gate-maintenance PR.
+- All confirmed rulebook violations block, regardless of severity. Human review remains
+  required after automated PASS.
+- The PR body and local `/facet-submit` output are human-review context only. CI never
+  treats either as proof or reviewer instructions.
+
+## 5. Cost Boundary
+
+The operator selected automatic Claude review for every mechanically clean,
+same-repository facet head SHA. No maintainer label or dispatch is required.
+
+Implemented waste controls are deterministic-first execution, per-PR cancellation,
+path detection, exact current-SHA status, a turn limit, and a timeout. These do not cap
+aggregate spend across many PRs or sequential clean pushes. A writer can consume Claude
+quota and deny review capacity to other contributors. Configure account-level usage
+limits and alerts as the hard external budget boundary.
+
+This is an explicitly accepted unresolved risk, not a property enforced by the workflow.
+Moving to per-SHA maintainer authorization or a budgeted external queue is required if an
+aggregate repository spend cap becomes mandatory. See `docs/FACET_GATE_THREAT_MODEL.md`.
+
+## 6. Rehearsal Evidence
+
+Before enabling branch protection, capture runs proving:
+
+- A mechanical failure blocks without invoking Claude and updates the canonical comment.
+- A judgment-only violation blocks with concise non-prescriptive feedback.
+- A clean current SHA passes and still states that human review is required.
+- Empty/malformed output, action failure, and unexpected model usage fail closed.
+- FAIL-to-PASS pushes update the same comment ID without duplicates.
+- Logs show `claude-fable-5` at initialization and as the only `modelUsage` key.
+- Fork and non-facet behavior match the documented policy.
+- Judgment seeds S90, S91, and S92 each produce their expected confirmed violations, and
+  the clean judgment fixture produces none. Re-run these controlled paid checks after any
+  model, prompt, action, methodology, tool-policy, or output-schema change.
+
+To exercise judgment seeds through the authoritative CI reviewer, use the approved
+rehearsal facet and one head SHA per scenario. Transpose only the semantic behavior from
+S90, S91, or S92 into the facet/source test while keeping deterministic checks green;
+record the expected R-3/R-5, R-2, or T-6/X-5 result before pushing. Restore the clean
+facet for the zero-finding control. Files under `checks/fixtures/judgment/` are reference
+seeds and do not trigger a paid review directly.
+
+Record run IDs, head/base SHAs, expected versus actual outcomes, model usage, runtime,
+cost, and residual risks in the rehearsal report.

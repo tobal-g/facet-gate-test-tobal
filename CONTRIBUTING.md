@@ -13,23 +13,25 @@ look at your PR only after the Facet Gate is green.
    truth — every rule has an ID, and both the scripts and the AI reviewer cite them.
    Do not guess at conventions; the rulebook anchors each rule to reference code
    (`src/facets/erc4626/` is the golden exemplar).
-3. **Gate yourself before CI does.** `./checks/run_all.sh` runs the exact deterministic
-   checks CI runs. The adversarial review methodology is public too
+3. **Gate yourself before CI does.** `./checks/run_all.sh --base <merge-base>` runs the
+   deterministic requirements. The adversarial review methodology is public too
    (`standards/ADVERSARIAL_REVIEW.md`) — run it against your own code.
 4. **Open the PR** against `dev` using the PR template: spec link + preflight report.
-   CI then runs three required checks: deterministic, gate self-test, and an
-   adversarial Claude review that fails on any confirmed rulebook violation.
+   CI exposes one required `Facet Gate / Gate status`: it combines deterministic
+   enforcement, seeded-defect self-tests, and a Claude Fable 5 adversarial review. Any
+   confirmed violation blocks the gate; human review follows only after it passes.
 
 ## If you use Claude Code (recommended)
 
-The repo ships four skills that walk the entire lifecycle:
+Start with `/facet-submit`, which reports the current stage, routes the work, and prepares
+the PR description from verified repository state. It uses four specialized skills:
 
 | Skill | When |
 |---|---|
 | `/facet-spec` | author + validate the spec before proposing it |
 | `/facet-scaffold` | generate the conformant skeleton from the merged spec |
 | `/facet-audit` | adversarial self-review, same standard as CI |
-| `/facet-preflight` | final local run of everything CI runs + PR report |
+| `/facet-preflight` | complete local analogue of CI + compact PR evidence |
 
 ## What a complete facet PR contains
 
@@ -43,10 +45,17 @@ Deployment/wiring artifacts are out of scope — governance handles those separa
 - Touching anything outside your facet's allowed paths (G-2) — including `specs/`,
   `standards/`, `checks/`, `.github/`, core contracts, or another facet.
 - Missing spec (G-1), undeclared dependencies (G-3), TODO markers (G-5).
-- Any confirmed CRITICAL from the adversarial review — see the rulebook's V/R/ST/A
-  sections for exactly what it hunts.
-- Text addressed to reviewers or AI tools anywhere in the diff (G-4). The reviewer
-  reads code, not claims.
+- Any confirmed adversarial-review violation, at any rulebook severity.
+- Instructions or pre-approval claims addressed to reviewers or AI tools in the diff
+  (G-4). Factual PR-template review context is allowed but remains an untrusted claim.
+
+## Submission stages
+
+`/facet-submit` reports the earliest unproven stage: standards alignment, spec authoring,
+spec approval, implementation, adversarial audit, preflight, or PR-ready. It reports
+`Ready: yes/no` and only confirmed blockers; PR/CI state is separate. An incomplete
+branch spec remains in spec authoring. A complete spec not present at the facet branch's
+merge-base remains in spec approval.
 
 ## When the rulebook is wrong
 

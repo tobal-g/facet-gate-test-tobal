@@ -34,14 +34,18 @@ the gate instantly (G-1)** — the spec is its own small PR, approved and merged
    - The external protocol's trust assumptions are stated against the house constraints
      (non-rebasing ≥6-dec tokens, donation/inflation surface, seeding requirements,
      oracle assumptions, cross-chain destination configuration).
+   - Sibling-Controller interleaving is analyzed whenever deployments share custody,
+     balance snapshots, guards, or rate limits; the spec identifies the required
+     interleaving tests. `n/a` states why no such shared deployment exists.
    - Dependencies name the exact upstream repo + commit to be pinned, or the list is
      empty. New `RateLimitHelpers` `make*Key` shapes are declared here too.
 5. Sanity-check mechanically: the gate parses frontmatter with
    `checks/lib.py:parse_spec_frontmatter` — run
    `python3 -c "from checks.lib import parse_spec_frontmatter; print(parse_spec_frontmatter(open('specs/<dir>.md').read()))"`
    and confirm the dict contains what you meant.
-6. Open the spec as a standalone PR touching only `specs/<dir>.md`. Approval = merge.
-   After it merges, `/facet-scaffold` builds the skeleton from it.
+6. Prepare the spec as a standalone PR touching only `specs/<dir>.md`. Open or push it
+   only when the operator explicitly requests that action. Approval = merge. After it
+   merges, `/facet-scaffold` builds the skeleton from it.
 
 ## Hard rules
 

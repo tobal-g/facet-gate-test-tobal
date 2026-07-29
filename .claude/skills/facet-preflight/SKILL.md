@@ -1,24 +1,25 @@
 ---
 name: facet-preflight
-description: Final gate before opening a facet PR — runs everything CI will run (deterministic checks, gate self-test, build, tests, coverage, adversarial audit) and produces the preflight report the PR template requires. Use when a facet is believed complete.
+description: Final local validation before opening a facet PR — runs deterministic checks, gate self-tests, build, tests, coverage, and an independent adversarial audit for an exact base and HEAD. Use when a facet is believed complete.
 ---
 
 # Facet Preflight
 
 CI's `Facet Gate` is a hard required check; a PR that fails it wastes a round-trip.
-Preflight runs the same gates locally, in the same order, and assembles the report the
-PR template asks for. **Green preflight ⇒ green CI** (the scripts are literally the
-same; the only difference is CI's pinned environment).
+Preflight applies the same requirements locally and assembles the evidence the PR
+template asks for. CI independently re-runs mechanical checks and a nondeterministic
+Claude review, so a green local preflight does not guarantee a green CI result.
 
 ## Procedure
 
-Run each step; stop and fix on first failure:
+Resolve the exact intended PR base and merge-base, record HEAD, and require a clean
+worktree before producing final evidence. Require the target base tip to equal the
+merge-base so local checks match protected CI policy. Run each step; stop on first failure:
 
-1. **Deterministic gate** — `./checks/run_all.sh`
+1. **Deterministic gate** — `./checks/run_all.sh --base <exact-merge-base>`
    (full run including coverage; needs `MAINNET_RPC_URL` etc. exported for fork tests).
 2. **Gate self-test** — `./checks/fixtures/test_gate.sh`
-   (proves your checkout's checks are intact; if this fails you've modified `checks/`
-   or `standards/` — facet PRs may not (G-2)).
+   (derive the passed/failed count from output; do not hardcode the fixture count).
 3. **Build & full test suite** —
    `forge build --sizes ./src && FOUNDRY_PROFILE=ci forge test`
    (the existing CI workflow runs this too; a facet PR must not break anything).
@@ -29,21 +30,24 @@ Run each step; stop and fix on first failure:
 
 ## Output
 
-Append to the PR description:
+Return only this compact evidence block to `/facet-submit`, which places it below the
+template's existing `Preflight report` heading:
 
 ```
-## Preflight report
-
+- HEAD: <sha>
+- target base tip: <sha>
+- merge-base: <sha>
 - checks/run_all.sh: PASS (base: <merge-base sha>)
-- gate self-test: 23/23
+- gate self-test: <n>/<n>
 - forge build --sizes: PASS
 - forge test (ci profile): <n> passed, 0 failed
 - coverage src/facets/<dir>/: 100.0% lines, 100.0% branches
-- /facet-audit: 0 confirmed violations, <n> notes (attached below)
+- /facet-audit: 0 confirmed violations, <n> notes (summarized in review context)
 - spec: specs/<dir>.md @ <merged commit>
-
-<audit report>
 ```
 
+Repeat the coverage and spec-provenance lines once for every touched facet.
+
 Numbers, not adjectives. The CI reviewer treats the report as claims and re-derives
-everything (X-6) — its purpose is to make *you* run the gates, not to persuade anyone.
+everything (X-6). Put concise audit notes or validation limitations in the template's
+`Review context`; do not paste the full audit transcript into the PR body.

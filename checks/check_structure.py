@@ -196,8 +196,7 @@ def main():
     else:
         files = changed_files(args.base)
         if not facet_dirs(files):
-            print("✓ check_structure: no facet directories touched — gate not applicable")
-            return 0
+            return report([], "check_structure", applicable=False)
         repo_level_checks(args.base, files, findings)
 
     return report(findings, "check_structure")
