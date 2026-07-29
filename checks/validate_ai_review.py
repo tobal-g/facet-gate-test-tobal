@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Validate the facet review verdict and prove the model actually used."""
+"""Validate the facet review verdict and record the models actually used."""
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -12,9 +13,8 @@ from review_tool_guard import allowed_tool_call
 
 
 EXPECTED_KEYS = {"violations", "notes", "summary"}
-VIOLATION_KEYS = {"rule", "severity", "file", "line", "requirement", "risk", "stage"}
+VIOLATION_KEYS = {"rule", "file", "line", "requirement", "risk", "stage"}
 STAGES = {"spec", "implementation", "testing", "documentation", "adversarial-review"}
-SEVERITIES = {"critical", "high", "medium"}
 
 
 def load_rule_severities(path):
@@ -47,56 +47,87 @@ def validate_path(value):
     return value
 
 
-def validate_execution(path, expected_model, workspace):
+def validate_model_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", value):
+        raise ValueError("Claude execution metadata has an invalid model identifier")
+    return value
+
+
+def validate_execution(path, requested_model, workspace):
     if not path or not Path(path).is_file():
         raise ValueError("Claude execution metadata is missing")
     messages = json.loads(Path(path).read_text())
-    if not isinstance(messages, list):
+    if not isinstance(messages, list) or not all(
+        isinstance(message, dict)
+        and isinstance(message.get("type"), str)
+        and bool(message["type"])
+        for message in messages
+    ):
         raise ValueError("Claude execution metadata is malformed")
+    validate_model_id(requested_model)
 
     init_models = [
-        message.get("model")
+        validate_model_id(message.get("model"))
         for message in messages
-        if isinstance(message, dict)
-        and message.get("type") == "system"
+        if message.get("type") == "system"
         and message.get("subtype") == "init"
     ]
-    if init_models != [expected_model]:
-        raise ValueError("Claude did not initialize with the required model")
+    if len(init_models) != 1:
+        raise ValueError("Claude execution metadata has no unique initialization model")
 
     result_messages = [
         message
         for message in messages
-        if isinstance(message, dict) and message.get("type") == "result"
+        if message.get("type") == "result"
     ]
     if len(result_messages) != 1:
         raise ValueError("Claude execution metadata has no unique result")
     result = result_messages[0]
-    if result.get("subtype") != "success" or result.get("is_error") is True:
+    if result.get("subtype") != "success" or result.get("is_error") is not False:
         raise ValueError("Claude execution did not finish successfully")
     model_usage = result.get("modelUsage", result.get("model_usage"))
     if not isinstance(model_usage, dict) or not model_usage:
         raise ValueError("Claude execution metadata has no model usage")
-    if set(model_usage) != {expected_model}:
-        raise ValueError("Claude used a model other than the required model")
-    usage = model_usage[expected_model]
-    if not isinstance(usage, dict):
-        raise ValueError("Claude model usage is malformed")
-    output_tokens = usage.get("outputTokens", usage.get("output_tokens"))
-    if not isinstance(output_tokens, (int, float)) or isinstance(output_tokens, bool) or output_tokens <= 0:
-        raise ValueError("Claude model usage has no positive output-token count")
+    observed_models = sorted(validate_model_id(model) for model in model_usage)
+    for model in observed_models:
+        usage = model_usage[model]
+        if not isinstance(usage, dict):
+            raise ValueError("Claude model usage is malformed")
+        output_tokens = usage.get("outputTokens", usage.get("output_tokens"))
+        if (
+            not isinstance(output_tokens, (int, float))
+            or isinstance(output_tokens, bool)
+            or not math.isfinite(output_tokens)
+            or output_tokens <= 0
+        ):
+            raise ValueError("Claude model usage has no positive output-token count")
 
     for message in messages:
-        if not isinstance(message, dict) or message.get("type") != "assistant":
+        if message.get("type") != "assistant":
             continue
-        content = message.get("message", {}).get("content", [])
+        assistant_message = message.get("message")
+        if not isinstance(assistant_message, dict):
+            raise ValueError("Claude assistant message is malformed")
+        content = assistant_message.get("content")
         if not isinstance(content, list):
             raise ValueError("Claude assistant message is malformed")
         for block in content:
-            if not isinstance(block, dict) or block.get("type") != "tool_use":
+            if (
+                not isinstance(block, dict)
+                or not isinstance(block.get("type"), str)
+                or not block["type"]
+            ):
+                raise ValueError("Claude assistant content is malformed")
+            if block.get("type") != "tool_use":
                 continue
             if not allowed_tool_call(block.get("name"), block.get("input"), workspace):
                 raise ValueError("Claude used a tool outside the approved review inputs")
+
+    return {
+        "initialized_models": init_models,
+        "observed_models": observed_models,
+        "model_variation": init_models != [requested_model] or observed_models != [requested_model],
+    }
 
 
 def validate_verdict(raw, rule_severities):
@@ -117,47 +148,51 @@ def validate_verdict(raw, rule_severities):
     if not isinstance(violations, list) or len(violations) > 20:
         raise ValueError("violations must be an array with at most 20 entries")
     validated = []
+    seen = set()
     for item in violations:
         if not isinstance(item, dict) or set(item) != VIOLATION_KEYS:
             raise ValueError("a violation has an invalid shape")
         rule = item["rule"]
-        severity = item["severity"]
         if rule not in rule_severities:
             raise ValueError(f"unknown rule ID: {rule}")
-        if severity not in SEVERITIES or severity != rule_severities[rule]:
-            raise ValueError(f"severity does not match the rulebook for {rule}")
         line = item["line"]
         if line is not None and (not isinstance(line, int) or isinstance(line, bool) or line < 1):
             raise ValueError("violation.line must be null or a positive integer")
         stage = item["stage"]
         if stage not in STAGES:
             raise ValueError(f"invalid violation stage: {stage}")
-        validated.append(
-            {
-                "rule": rule,
-                "severity": severity,
-                "file": validate_path(item["file"]),
-                "line": line,
-                "requirement": validate_text(item["requirement"], "violation.requirement", 280),
-                "risk": validate_text(item["risk"], "violation.risk", 280),
-                "stage": stage,
-            }
-        )
+        finding = {
+            "rule": rule,
+            "severity": rule_severities[rule],
+            "file": validate_path(item["file"]),
+            "line": line,
+            "requirement": validate_text(item["requirement"], "violation.requirement", 280),
+            "risk": validate_text(item["risk"], "violation.risk", 280),
+            "stage": stage,
+        }
+        fingerprint = tuple(finding.values())
+        if fingerprint in seen:
+            raise ValueError("duplicate violations are not allowed")
+        seen.add(fingerprint)
+        validated.append(finding)
     return {"violations": validated, "notes": notes, "summary": summary}
 
 
-def evaluate(raw, execution_file, action_outcome, expected_model, rulebook, head_sha,
+def evaluate(raw, execution_file, action_outcome, requested_model, rulebook, head_sha,
              base_sha, merge_base, workspace):
     base = {
         "head_sha": head_sha,
         "base_sha": base_sha,
         "merge_base": merge_base,
-        "model": expected_model,
+        "requested_model": requested_model,
+        "initialized_models": [],
+        "observed_models": [],
+        "model_variation": False,
     }
     try:
         if action_outcome != "success":
             raise ValueError("Claude review action did not complete successfully")
-        validate_execution(execution_file, expected_model, workspace)
+        base.update(validate_execution(execution_file, requested_model, workspace))
         verdict = validate_verdict(raw, load_rule_severities(rulebook))
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         return {
@@ -179,7 +214,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--execution-file")
     parser.add_argument("--action-outcome", required=True)
-    parser.add_argument("--expected-model", required=True)
+    parser.add_argument("--requested-model", required=True)
     parser.add_argument("--rulebook", default="standards/FACET_RULEBOOK.md")
     parser.add_argument("--head-sha", required=True)
     parser.add_argument("--base-sha", required=True)
@@ -192,7 +227,7 @@ def main():
         os.environ.get("RESULT", ""),
         args.execution_file,
         args.action_outcome,
-        args.expected_model,
+        args.requested_model,
         args.rulebook,
         args.head_sha,
         args.base_sha,
@@ -201,6 +236,13 @@ def main():
     )
     Path(args.output).write_text(json.dumps(report, indent=2) + "\n")
     print(f"Claude review validation status: {report['status']}")
+    print(f"Claude requested model: {report['requested_model']}")
+    print(f"Claude initialized model: {', '.join(report['initialized_models']) or 'unavailable'}")
+    print(f"Claude observed model usage: {', '.join(report['observed_models']) or 'unavailable'}")
+    if report["model_variation"]:
+        print("::warning::Claude used fallback or resolved model identifiers; see model usage above.")
+    if report["status"] == "error":
+        print(f"Claude review validation error: {report['error']}")
     return 0 if report["status"] == "pass" else 1
 
 

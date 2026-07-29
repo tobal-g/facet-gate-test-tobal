@@ -4,24 +4,28 @@ The gate is enforceable only after credentials and branch protection are configu
 The workflow itself remains fail closed when Claude, model evidence, deterministic
 evidence, or comment delivery is unavailable.
 
-## 1. Configure Claude Fable 5
+## 1. Configure Claude Review
 
 Add `CLAUDE_CODE_OAUTH_TOKEN` under Settings -> Secrets and variables -> Actions. Use a
-dedicated Claude Code OAuth credential with access to `claude-fable-5`.
+dedicated Claude Code OAuth credential with access to `claude-fable-5` or an
+Anthropic-selected fallback model.
 
 The workflow pins:
 
 - `anthropics/claude-code-action` to commit
   `be7b93b1907a4abad570368f3c74b6fe3807510b` (`v1.0.183` at configuration time).
-- `--model claude-fable-5` explicitly.
+- `--model claude-fable-5` as the requested model.
 - Read-only `Read`, `Grep`, and `Glob` tools. Claude cannot run PR code.
 - A 35-turn limit and a 15-minute job timeout.
 
 The validator checks both the initialization model and actual `modelUsage` in the action
-execution record. Any missing metadata or use of another model, including an automatic
-safety fallback, fails the gate. Do not substitute a different model when Fable is
-unavailable. Fable requires a compatible account entitlement and is unavailable under
-Anthropic zero-data-retention mode; prove the account configuration in rehearsal logs.
+execution record. Missing or malformed metadata fails the gate. An automatic fallback or
+resolved model identifier is accepted when the action otherwise completes successfully;
+the requested, initialized, and observed identifiers are recorded in logs and the
+canonical status.
+Fable requires a compatible account entitlement and may be unavailable under Anthropic
+zero-data-retention mode, so prove the account configuration and any fallback behavior in
+rehearsal logs.
 
 ## 2. Configure RPC Credentials
 
@@ -57,8 +61,8 @@ Do not require the intermediate deterministic, self-test, detection, or adversar
 names. The protected workflow creates `Gate status` as a custom check on the PR head; it
 is the canonical aggregate for facet and non-facet PRs.
 For facet PRs it passes only when mechanical checks, the seeded-defect self-test, strict
-Claude output validation, exact Fable model validation, and the adversarial verdict all
-pass for the current head SHA.
+Claude output and execution-evidence validation, and the adversarial verdict all pass for
+the current head SHA.
 
 The workflow maintains one bot-authored `<!-- facet-gate-status -->` comment. Each push
 replaces its content and binds it to the reviewed SHA and workflow run. A reverted facet
@@ -129,9 +133,11 @@ Before enabling branch protection, capture runs proving:
 - A mechanical failure blocks without invoking Claude and updates the canonical comment.
 - A judgment-only violation blocks with concise non-prescriptive feedback.
 - A clean current SHA passes and still states that human review is required.
-- Empty/malformed output, action failure, and unexpected model usage fail closed.
+- Empty/malformed output, action failure, and missing or malformed model evidence fail
+  closed.
 - FAIL-to-PASS pushes update the same comment ID without duplicates.
-- Logs show `claude-fable-5` at initialization and as the only `modelUsage` key.
+- Logs and status show the requested, initialized, and observed model identifiers,
+  including any automatic fallback or provider-resolved identifier.
 - Fork and non-facet behavior match the documented policy.
 - Judgment seeds S90, S91, and S92 each produce their expected confirmed violations, and
   the clean judgment fixture produces none. Re-run these controlled paid checks after any
@@ -144,5 +150,5 @@ record the expected R-3/R-5, R-2, or T-6/X-5 result before pushing. Restore the 
 facet for the zero-finding control. Files under `checks/fixtures/judgment/` are reference
 seeds and do not trigger a paid review directly.
 
-Record run IDs, head/base SHAs, expected versus actual outcomes, model usage, runtime,
-cost, and residual risks in the rehearsal report.
+Record run IDs, head/base SHAs, expected versus actual outcomes, requested, initialized,
+and observed model identifiers, runtime, cost, and residual risks in the rehearsal report.

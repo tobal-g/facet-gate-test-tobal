@@ -35,9 +35,10 @@ The gate is not final security approval. A green gate is followed by human revie
    approved specs come from the merge-base. Tool hooks and post-run validation restrict
    reads to approved workspace paths, and the tool set excludes Bash, file writes, web
    access, subagents, and test execution.
-5. A deterministic validator checks the closed JSON contract, rule IDs and severities,
-   text bounds, tool-use trace, initialization model, and actual model usage. Workflow
-   checkout provenance binds the validated report to the event head, base, and merge-base.
+5. A deterministic validator checks the closed JSON contract, rule IDs, rulebook-derived
+   severities, text bounds, tool-use trace, initialization model, and actual model usage.
+   Workflow checkout provenance binds the validated report to the event head, base, and
+   merge-base.
 6. The status coordinator composes one SHA-bound comment and completes the custom
    `Facet Gate / Gate status` check on the PR head. It does not ask Claude to paraphrase
    mechanical findings.
@@ -93,12 +94,13 @@ workflows use the same GitHub Actions App and can create a same-named context. M
 enforcement must use a ruleset-required workflow bound to the protected owner workflow,
 or a dedicated GitHub App unavailable to contributors.
 
-### Model Substitution
+### Model Variation
 
-The action and `claude-fable-5` are explicitly pinned. The validator rejects a different
-initialization model, missing usage metadata, or any additional/fallback model key.
-Anthropic safety fallback can therefore reduce availability but cannot silently approve
-a facet under another model.
+The action commit is pinned and `claude-fable-5` is explicitly requested. The provider
+may initialize or bill an automatic fallback or resolved model identifier. The validator
+requires non-empty initialization and usage metadata with positive output usage, and the
+canonical status displays requested, initialized, and observed identifiers. Variation
+therefore cannot occur silently, but it is accepted rather than treated as a gate failure.
 
 ### Action Supply Chain And GitHub Permissions
 
@@ -141,7 +143,8 @@ head SHA and run. Branch protection relies on the check result, not comment text
 - Gate self-test failure: FAIL; Claude does not run.
 - Fork facet PR: FAIL at adversarial-review stage.
 - Claude unavailable, timed out, canceled, or malformed: FAIL.
-- Fable unavailable or any fallback model used: FAIL.
+- Valid review under an automatic fallback or resolved model: continue and report model
+  variation.
 - Confirmed judgment violation at any severity: FAIL.
 - Clean automated result: PASS for the exact SHA; human review remains required.
 - No non-shared facet source diff: PASS as not applicable; an existing facet comment is
@@ -151,6 +154,7 @@ head SHA and run. Branch protection relies on the check result, not comment text
 
 - Accepted RPC credential disclosure/consumption by same-repository PR code.
 - Accepted unbounded aggregate automatic Claude triggering, constrained only externally.
+- Accepted review-quality variation when Anthropic uses a fallback or resolved model.
 - GitHub/Anthropic/provider outages block valid facets.
 - Deterministic regex checks are incomplete proofs; Claude and humans remain required.
 - A compromised protected base, maintainer account, or pinned action dependency is
