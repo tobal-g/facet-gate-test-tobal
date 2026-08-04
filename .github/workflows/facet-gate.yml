@@ -152,6 +152,8 @@ jobs:
 
             Bad public title: "Critical V-3 violation"
           claude_args: |
+            --model claude-fable-5
+            --fallback-model opus
             --max-turns 50
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git show:*),Bash(git log:*),Bash(git merge-base:*),Bash(forge build:*),Bash(forge test:*),Bash(forge coverage:*),Bash(forge inspect:*)"
             --json-schema '{"type":"object","properties":{"violations":{"type":"array","items":{"type":"object","properties":{"rule":{"type":"string"},"severity":{"enum":["critical","high","medium"]},"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"description":{"type":"string"}},"required":["rule","severity","file","title","description"]}},"notes":{"type":"array","items":{"type":"string"}},"summary":{"type":"string"}},"required":["violations","summary"]}'
