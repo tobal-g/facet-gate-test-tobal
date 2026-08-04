@@ -165,7 +165,8 @@ def main():
         files = changed_files(args.base)
         dirs = facet_dirs(files)
         if not dirs:
-            return report([], "check_forbidden", applicable=False)
+            print("✓ check_forbidden: no facet directories touched — gate not applicable")
+            return 0
         for d in dirs:
             for f in sorted((REPO_ROOT / "src" / "facets" / d).glob("*.sol")):
                 is_module = f.name.endswith(("Module.sol", "Buffer.sol"))
