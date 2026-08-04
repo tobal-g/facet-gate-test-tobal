@@ -31,23 +31,33 @@ protocol assumptions, and test cross-examination.
 
 ## Output
 
-A findings report in the PR-ready format:
+A structured findings report for internal enforcement and diagnostics:
 
 ```
 ## Facet audit — <Name>Facet @ <commit>
 
 ### Confirmed violations   (must be fixed before preflight)
-- [<SEVERITY>] <rule-id> `<file>:<line>` — <one-sentence defect> 
+- [<SEVERITY>] <rule-id> `<file>:<line>` — <plain-English title>
+  Description: <concrete explanation for a smart contract engineer>
   Path: <inputs → code → effect>
 
 ### Notes                   (unconfirmed suspicions, spec ambiguities)
 - ...
+
+### Summary
+<overall internal assessment>
 
 ### Attestations
 - Fund exits enumerated: <n> paths, each bounded by: <keys>
 - Spec diff: implements spec exactly / deviations: <list>
 - T-3 coverage map: <function> → <tests present/missing>
 ```
+
+Keep rule IDs, severities, files, optional lines, and the overall summary in this internal
+report. The prospective pull request comment is a separate public view: it uses each
+issue's plain-English title and description, omits internal rule/severity metadata and the
+failed-review summary, and retains Unconfirmed notes. Do not put rule IDs or severity
+terminology into public titles, descriptions, or notes.
 
 Fix every confirmed violation and re-run until the violations section is empty, then
 run `/facet-preflight`. Do not argue with a rule in the PR — if a rule is wrong for a

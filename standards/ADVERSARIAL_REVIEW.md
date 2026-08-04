@@ -115,11 +115,26 @@ neither has alone.
 
 ## Verdict
 
-- **violations**: only CONFIRMED findings, each with rule ID, severity from the rulebook,
-  file:line, and the concrete failure path. Any violation ⇒ the gate fails.
+- **violations**: only CONFIRMED findings. Each structured violation contains an internal
+  rule ID, severity from the rulebook, file, optional line, and a concise plain-English
+  title and description of the concrete failure path. Any violation ⇒ the gate fails.
 - **notes**: suspicions you could not confirm, spec ambiguities, and observations for
   human reviewers. Notes do not fail the gate; they are the tiebreaker material for the
   humans who review a green PR.
 - Never soften a confirmed violation into a note because the fix is easy or the author
   seems well-intentioned. Never promote an unconfirmed suspicion into a violation to be
   safe. The gate's credibility depends on both.
+
+### Internal evidence and public presentation
+
+The structured verdict is the enforcement and diagnostic record. It retains each
+violation's rule ID, severity, file, optional line, title, and description, plus the
+overall summary and notes. Rule IDs and severities remain unchanged and determine the
+gate outcome and internal triage.
+
+The pull request comment is a public presentation for smart contract engineers. A failed
+comment renders only the PASS/FAIL heading, each issue's plain-English title and
+description, and any Unconfirmed notes. It does not render rule IDs, severity labels,
+automatic file/line labels, or the overall failed-review summary. Public titles,
+descriptions, and notes must not repeat internal rule IDs or severity terminology; they
+mention files or lines only when that context materially improves the explanation.

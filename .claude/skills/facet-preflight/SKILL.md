@@ -6,9 +6,10 @@ description: Final gate before opening a facet PR — runs everything CI will ru
 # Facet Preflight
 
 CI's `Facet Gate` is a hard required check; a PR that fails it wastes a round-trip.
-Preflight runs the same gates locally, in the same order, and assembles the report the
-PR template asks for. **Green preflight ⇒ green CI** (the scripts are literally the
-same; the only difference is CI's pinned environment).
+Preflight runs the same deterministic gates locally and uses the CI adversarial-review
+instructions and schema to assemble the report the PR template asks for. Deterministic
+results reproduce CI; a local Claude result is predictive rather than authoritative
+because the model call is nondeterministic.
 
 ## Procedure
 
@@ -19,11 +20,16 @@ Run each step; stop and fix on first failure:
 2. **Gate self-test** — `./checks/fixtures/test_gate.sh`
    (proves your checkout's checks are intact; if this fails you've modified `checks/`
    or `standards/` — facet PRs may not (G-2)).
-3. **Build & full test suite** —
+3. **Review output contracts** —
+   `python3 -m unittest checks/test_facet_gate_comment.py`.
+4. **Build & full test suite** —
    `forge build --sizes ./src && FOUNDRY_PROFILE=ci forge test`
    (the existing CI workflow runs this too; a facet PR must not break anything).
-4. **Adversarial audit** — `/facet-audit`, until confirmed-violations is empty.
-5. **Docs freshness** — re-read `docs/<NAME>_INTEGRATION.md` against the final code:
+5. **Adversarial audit** — `/facet-audit`, until confirmed-violations is empty.
+6. **CI comment preview** — run
+   `python3 checks/run_adversarial_review.py --base <exact-base> --head <exact-head>` and
+   inspect both `verdict.json` (internal metadata) and `comment.md` (public prose).
+7. **Docs freshness** — re-read `docs/<NAME>_INTEGRATION.md` against the final code:
    keys, signatures, events, refill matrix (doc drift was the most-repeated PR #204
    finding class).
 
@@ -36,6 +42,7 @@ Append to the PR description:
 
 - checks/run_all.sh: PASS (base: <merge-base sha>)
 - gate self-test: 23/23
+- review output contracts: 3/3
 - forge build --sizes: PASS
 - forge test (ci profile): <n> passed, 0 failed
 - coverage src/facets/<dir>/: 100.0% lines, 100.0% branches
