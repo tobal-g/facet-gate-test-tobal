@@ -100,7 +100,8 @@ def main():
         files = changed_files(args.base)
         dirs = facet_dirs(files)
         if not dirs:
-            return report([], "check_coverage", applicable=False)
+            print("✓ check_coverage: no facet directories touched — gate not applicable")
+            return 0
         for d in dirs:
             name = facet_name(d)
             if not name:

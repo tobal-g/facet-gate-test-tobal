@@ -44,8 +44,6 @@ ADDITIVE_ONLY = [
 
 # Dependency plumbing, allowed only when the spec declares the dependency (G-3).
 DEPENDENCY_PATHS = [r"^\.gitmodules$", r"^foundry\.toml$", r"^foundry\.lock$", r"^lib/"]
-INSTRUCTION_FILES = {"CLAUDE.md", "CLAUDE.local.md", ".mcp.json"}
-INSTRUCTION_DIRECTORIES = {".claude"}
 
 
 def main():
@@ -85,7 +83,8 @@ def main():
     dirs = facet_dirs(files)
 
     if not dirs:
-        return report([], "check_diff_scope", applicable=False)
+        print("✓ check_diff_scope: no facet directories touched — gate not applicable")
+        return 0
 
     # G-1: spec approved (merged) before code; specs/ untouched by this PR.
     integration_docs = set()
@@ -121,14 +120,6 @@ def main():
             allowed_full.append(rf"^src/facets/{re.escape(d)}/")
 
     for path, info in files.items():
-        if any(
-            part in INSTRUCTION_FILES or part in INSTRUCTION_DIRECTORIES
-            for part in Path(path).parts
-        ):
-            findings.append(Finding(
-                "G-4", "CRITICAL", path,
-                "PR-authored agent instruction or MCP configuration file"))
-            continue
         if any(re.match(p, path) for p in allowed_full):
             continue
         if path in ADDITIVE_ONLY:

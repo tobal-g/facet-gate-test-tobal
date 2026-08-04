@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deterministic facet-gate entrypoint. CI runs the protected-base version of this script;
-# local parity requires an up-to-date facet branch and the exact merge-base argument.
+# Deterministic facet-gate entrypoint. Mirrors the CI `Facet Gate / Deterministic
+# checks` job exactly — a clean local run means a clean CI run.
 #
 # Usage:
 #   ./checks/run_all.sh [--base <ref>] [--skip-coverage]

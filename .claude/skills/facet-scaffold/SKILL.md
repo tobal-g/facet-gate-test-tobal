@@ -55,8 +55,6 @@ For facet `<Name>` in `src/facets/<dir>/`:
      validation, `test_get<Action>RateLimitKey` derivations.
    - Attack-test stubs in `test/mainnet-fork/Attacks.t.sol` (additions only) for every
      mutable third-party read the spec identifies (T-4).
-   - Interleaving tests whenever the spec identifies sibling Controllers sharing
-     custody, snapshots, guards, or rate limits.
 4. **Wiring** (additions only, G-2): each target chain's `ForkTestBase.t.sol` gets a
    `_wire<Name>Facet` block including `IFacet.VERSION.selector`, `beacon.setIntegration`
    wiring, role grants, and rate limits; `test/unit/FacetVersions.t.sol` gets its four

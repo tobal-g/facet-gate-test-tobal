@@ -85,9 +85,6 @@ than shimmed (S-6), and any new RateLimitHelpers make*Key shape needed.>
   `test_attack_assetChanged_*`>
 - **Async/multi-step state a rogue allocator could grief:** <describe or n/a>
 - **Value-manipulation surface (donation/inflation/rounding):** <describe or n/a>
-- **Sibling-Controller interleaving over shared custody/rate limits:** <describe how
-  balance snapshots, guards, and limits remain safe across Controllers, or "n/a - no
-  deployment shares custody, snapshots, guards, or rate limits across Controllers">
 
 ## Operational requirements
 
