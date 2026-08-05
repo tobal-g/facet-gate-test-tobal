@@ -137,13 +137,22 @@ jobs:
             tests. When useful, invoke only the allowed `forge build`, `forge test`,
             `forge coverage`, and `forge inspect` command families.
 
-            The structured verdict has two audiences. `rule`, `severity`, `file`, and
-            optional `line` are internal enforcement metadata. Each `title` and
-            `description`, every note, and a passing summary are public prose for smart
-            contract engineers. Failed comments omit the overall summary. Write concise,
-            contextual titles and concrete descriptions. Do not repeat rule IDs, severity
-            labels or terms, or phrases such as "rulebook violation" in public prose;
-            mention files or lines only when useful.
+            The structured verdict has two deliberately separate presentations.
+            `technical_analysis` is an internal-only technical audit record for debugging.
+            Concisely explain how the evidence gathered through Steps 0-6 of
+            standards/ADVERSARIAL_REVIEW.md supports the final verdict. Cite relevant rule
+            IDs, code paths, and command results; cover material candidates that were
+            confirmed, left as notes, or rejected. Report reproducible conclusions, not a
+            private chain of thought.
+
+            `rule`, `severity`, `file`, and optional `line` are internal enforcement
+            metadata. Each `title` and `description`, every note, and a passing summary are
+            independently written public prose for smart contract engineers. Failed
+            comments omit the overall summary. Never copy, condense, or paraphrase
+            `technical_analysis` into these public fields. Write concise, contextual titles
+            and concrete descriptions. Do not repeat rule IDs, severity labels or terms, or
+            phrases such as "rulebook violation" in public prose; mention files or lines
+            only when useful.
 
             Good violation output:
               {"rule":"V-3","severity":"critical","file":"FooFacet.sol","line":88,
@@ -156,7 +165,7 @@ jobs:
             --fallback-model opus
             --max-turns 50
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git show:*),Bash(git log:*),Bash(git merge-base:*),Bash(forge build:*),Bash(forge test:*),Bash(forge coverage:*),Bash(forge inspect:*)"
-            --json-schema '{"type":"object","properties":{"violations":{"type":"array","items":{"type":"object","properties":{"rule":{"type":"string"},"severity":{"enum":["critical","high","medium"]},"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"description":{"type":"string"}},"required":["rule","severity","file","title","description"]}},"notes":{"type":"array","items":{"type":"string"}},"summary":{"type":"string"}},"required":["violations","summary"]}'
+            --json-schema '{"type":"object","properties":{"violations":{"type":"array","items":{"type":"object","properties":{"rule":{"type":"string"},"severity":{"enum":["critical","high","medium"]},"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"description":{"type":"string"}},"required":["rule","severity","file","title","description"]}},"notes":{"type":"array","items":{"type":"string"}},"summary":{"type":"string"},"technical_analysis":{"type":"string","minLength":1}},"required":["violations","summary","technical_analysis"]}'
 
       - name: Enforce verdict
         env:
@@ -169,12 +178,14 @@ jobs:
           if ! echo "$RESULT" | jq -e '
             type == "object" and
             (.violations | type == "array") and
-            (.summary | type == "string")
+            (.summary | type == "string") and
+            (.technical_analysis | type == "string" and length > 0)
           ' >/dev/null; then
             echo "Claude review produced an invalid structured verdict."
             exit 1
           fi
-          echo "$RESULT" | jq '.'
+          echo "$RESULT" | jq 'del(.technical_analysis)'
+          echo "$RESULT" | jq -r '"Claude technical analysis (internal):\n", .technical_analysis'
           COUNT=$(echo "$RESULT" | jq -r '.violations | length')
           {
             echo "## Adversarial review verdict"
