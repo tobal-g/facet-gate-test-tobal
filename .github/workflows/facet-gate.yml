@@ -149,10 +149,16 @@ jobs:
             metadata. Each `title` and `description`, every note, and a passing summary are
             independently written public prose for smart contract engineers. Failed
             comments omit the overall summary. Never copy, condense, or paraphrase
-            `technical_analysis` into these public fields. Write concise, contextual titles
-            and concrete descriptions. Do not repeat rule IDs, severity labels or terms, or
-            phrases such as "rulebook violation" in public prose; mention files or lines
-            only when useful.
+            `technical_analysis` into these public fields. Be direct, concise, and factual.
+            Use ordinary smart-contract engineering language and explain only what is wrong
+            and why it matters. Keep each title short, each violation description to at most
+            two short sentences, each note to one sentence, and a passing summary to at most
+            two short sentences. Omit adjectives unless they add technical information. Do
+            not use em dashes. Do not prescribe a fix or add remediation instructions. Do
+            not repeat rule IDs, severity labels or terms, or phrases such as "rulebook
+            violation" in public prose. Include an exact `path:line` only when it materially
+            helps an engineer locate or understand the issue; otherwise omit file and line
+            references.
 
             Good violation output:
               {"rule":"V-3","severity":"critical","file":"FooFacet.sol","line":88,
