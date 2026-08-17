@@ -7,17 +7,19 @@ dependencies: []
 ---
 
 <!--
-Copy to specs/<dir>.md. The frontmatter is machine-read by checks/ (G-1, G-3, T-1,
-D-1) — keys are exact:
+Copy to specs/<dir>.md. The frontmatter is a compact index that may be read by
+advisory tooling, so keep these keys exact:
   facet            PascalCase contract name, e.g. ERC4626Facet
   dir              directory under src/facets/, e.g. erc4626
-  chains           subset of [mainnet, base, avalanche]; drives required fork tests
+  chains           deployment or fork-test targets, e.g. [mainnet, base]
   integration_doc  filename under docs/ this facet documents itself in
   dependencies     lib/ submodule names this facet may add (empty list if none)
 
-Approval = this file merging to dev via its own PR. The facet PR is later reviewed
-against this document (rulebook D-3/X-3): everything here is binding, in both
-directions. See .claude/skills/facet-spec for the authoring procedure.
+A focused spec PR is the preferred way to agree on a new integration before
+implementation. Compare the implementation with the agreed design and explain
+intentional differences, but treat the current code, protocol context, and maintainer
+decisions as the review evidence. Frontmatter does not turn the prose into a mechanical
+acceptance contract. See specs/README.md and .claude/skills/facet-spec for guidance.
 -->
 
 # <Name> Integration Spec
@@ -35,19 +37,20 @@ allocation purpose). 2–4 sentences.>
 - **Trust assumptions:** <what must be true of this protocol for funds to be safe —
   upgradability/admin powers, oracle usage, pausability, rebasing/fee-on-transfer
   behavior, donation/inflation surface>
-- **House-constraint check:** tokens are non-rebasing, ≥6 decimals, standard ERC-20;
-  no oracle reliance on 1:1 stablecoin legs; seeding requirements: <describe or n/a>
+- **Token and market compatibility:** <decimals, rebasing or fee-on-transfer behavior,
+  oracle assumptions, stablecoin parity assumptions, and seeding requirements>
 
 ## Functions
 
-One block per external function. Everything here is checked against the code.
+Use one block per intended external function so reviewers can compare the design with
+the implementation and discuss any differences.
 
 ### `<signature, e.g. deposit(address vault, uint256 amount, uint256 minSharesOut)>`
 
 - **Role:** ALLOCATOR_ROLE | DEFAULT_ADMIN_ROLE
 - **Value direction:** outbound (leaves custody) | returning (to proxy) | config
-- **Rate limit:** key constant `LIMIT_<...>`, derivation `make<...>Key(_LIMIT_<...>,
-  <params in (asset, origin) order>)`; enforcing decrease of <amount>
+- **Rate limit:** <expected key identity and derivation, including parameters that can
+  redirect value; enforcing decrease or existence check; amount accounted>
 - **Refill:** `_tryIncreaseRateLimit(<opposite key>, <amount>)` | none, because <reason>
 - **Loss bounds:** <minOut/maxIn params + admin caps (maxSlippage/maxExchangeRate)>
 - **External calls:** <target.function via doCall/doCallWithValue; receiver is proxy>
@@ -57,7 +60,8 @@ One block per external function. Everything here is checked against the code.
 ## Fund-exit map
 
 Enumerate every path value can leave custody through this facet, each with its
-bounding key. This is the table the adversarial reviewer verifies first (X-1).
+expected bound. This table is preferred evidence for tracing custody and allocator
+authority during review.
 
 | # | Path | Destination | Bounded by |
 |---|------|-------------|------------|
@@ -67,24 +71,30 @@ bounding key. This is the table the adversarial reviewer verifies first (X-1).
 
 - **ERC-7201 storage fields:** <admin parameters only, or "none">
 - **Immutables:** <list + why fixed at deploy, or "none">
-- **Auxiliary module:** <none | name + why a UUPS module is unavoidable (S-9)>
+- **Auxiliary module:** <none | name + rationale, authority model, and upgrade controls>
 
 ## Standing approvals & declared exceptions
 
-<None, or each exception with rationale — e.g. async RFQ mint with no synchronous leg
-to zero against. Silence here means the gate treats any standing approval as V-4.>
+<None, or describe each standing approval with its protocol rationale, bounded spender,
+recovery behavior, and focused test evidence. Temporary approvals should return to zero
+in the same transaction.>
 
 ## Dependencies
 
 <None, or: exact upstream repo URL + commit to pin, why it must be vendored rather
-than shimmed (S-6), and any new RateLimitHelpers make*Key shape needed.>
+than represented by a minimal interface, and any new RateLimitHelpers make*Key shape
+needed.>
 
-## Attack surface (drives T-4 required tests)
+## Attack surface and test evidence
 
-- **Mutable third-party reads feeding keys/checks:** <e.g. vault.asset() — requires a
-  `test_attack_assetChanged_*`>
+- **Mutable third-party reads feeding keys/checks:** <e.g. vault.asset(); describe how
+  identity changes are handled and the focused test that would provide useful evidence>
 - **Async/multi-step state a rogue allocator could grief:** <describe or n/a>
 - **Value-manipulation surface (donation/inflation/rounding):** <describe or n/a>
+- **Preferred evidence:** <pinned-fork scenarios where feasible; authorization,
+  reentrancy, unconfigured and exact-boundary limits, receivers and balances, approval
+  cleanup, events, price bounds, and paired-limit behavior relevant to this design>
+- **Mock limitations:** <what any mocks make testable and what they do not prove, or n/a>
 
 ## Operational requirements
 

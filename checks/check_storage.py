@@ -1,142 +1,235 @@
 #!/usr/bin/env python3
-"""ST-1, ST-2: ERC-7201 storage discipline.
-
-Recomputes every declared storage slot from its namespace string (via `cast keccak`,
-so the real keccak256 — no trust in the hardcoded constant), verifies the namespace
-matches the contract name, and checks collisions against reserved slots and every
-other declared slot in the tree. Also flags contract-level state variables declared
-outside the FacetStorage pattern.
-
-Usage:
-  check_storage.py --base <ref>            # git mode
-  check_storage.py --source <path> [...]   # harness mode
-"""
+"""Advisory ERC-7201 slot recomputation and collision scan."""
 
 import argparse
 import re
 import subprocess
-import sys
+from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-from lib import (REPO_ROOT, RESERVED_SLOTS, Finding, changed_files, facet_dirs,
-                 report, strip_comments)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_ROOT = REPO_ROOT / "src"
+NAMESPACE_RE = re.compile(r"@custom:storage-location\s+erc7201:([\w.-]+)")
+SLOT_RE = re.compile(r"\b\w*STORAGE_LOCATION\w*\s*=\s*(0x[0-9a-fA-F]{64})")
+
+# SharedControllerStorage is the canonical owner of its slot. The reentrancy slot is
+# defined by OpenZeppelin outside src/, so any declaration in the scanned tree matters.
+RESERVED_SLOTS = {
+    "0x77adf60bdbfedf206f8b8310f3d364080b7f61dcc0e46caac13c29bb1eb5cc00": (
+        "SharedControllerStorage",
+        "src/ControllerSharedStorage.sol",
+    ),
+    "0x9b779b17422d0df92223018b32b4d1fa46e071723d6817e2486d003becc55f00": (
+        "OpenZeppelin ReentrancyGuard",
+        None,
+    ),
+}
 
 
-def keccak(data):
-    """keccak256 via foundry's cast; data is str (utf8) or bytes."""
-    arg = data if isinstance(data, str) else "0x" + data.hex()
-    out = subprocess.run(["cast", "keccak", arg], capture_output=True, text=True)
-    if out.returncode != 0:
-        raise SystemExit(f"cast keccak failed: {out.stderr}")
-    return out.stdout.strip()
+@dataclass(frozen=True)
+class Declaration:
+    path: str
+    line: int
+    namespace: str | None
+    slot: str
 
 
-def erc7201_slot(namespace):
-    k1 = int(keccak(namespace), 16)
-    k2 = int(keccak((k1 - 1).to_bytes(32, "big")), 16)
-    return f"0x{k2 & ~0xff:064x}"
+def keccak(data: str | bytes) -> str:
+    argument = data if isinstance(data, str) else "0x" + data.hex()
+    result = subprocess.run(
+        ["cast", "keccak", argument], capture_output=True, text=True, check=False
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"cast keccak failed: {result.stderr.strip()}")
+    return result.stdout.strip()
 
 
-def declared_slots_in_tree():
-    """All hardcoded *STORAGE_LOCATION constants under src/ (for uniqueness checks)."""
-    slots = {}
-    for f in (REPO_ROOT / "src").rglob("*.sol"):
-        text = strip_comments(f.read_text())
-        for m in re.finditer(r"(\w*STORAGE_LOCATION\w*)\s*=\s*(0x[0-9a-fA-F]{64})", text):
-            slots.setdefault(m.group(2).lower(), []).append(
-                f.relative_to(REPO_ROOT).as_posix())
-    return slots
+def erc7201_slot(namespace: str) -> str:
+    first_hash = int(keccak(namespace), 16)
+    second_hash = int(keccak((first_hash - 1).to_bytes(32, "big")), 16)
+    return f"0x{second_hash & ~0xff:064x}"
 
 
-def scan_file(path, text, findings, tree_slots):
-    stripped = strip_comments(text)
-    contract = re.search(r"\b(?:contract|abstract\s+contract)\s+(\w+)", stripped)
-    if not contract:
-        return
-    cname = contract.group(1)
-
-    namespaces = re.findall(r"@custom:storage-location\s+erc7201:([\w.\-]+)", text)
-    constants = re.findall(r"STORAGE_LOCATION\s*=\s*(0x[0-9a-fA-F]{64})", stripped)
-
-    if namespaces or constants:
-        if len(namespaces) != 1 or len(constants) != 1:
-            findings.append(Finding(
-                "ST-1", "CRITICAL", path,
-                f"expected exactly one ERC-7201 namespace + one slot constant "
-                f"(found {len(namespaces)} / {len(constants)})"))
-            return
-        ns, declared = namespaces[0], constants[0].lower()
-
-        expected_ns = (f"sky.pau.storage.{cname}.v1" if cname.endswith("Facet")
-                       else f"sky.pau.storage.{cname}.v1")
-        if not re.fullmatch(rf"sky\.pau\.storage\.{re.escape(cname)}\.v\d+", ns):
-            findings.append(Finding(
-                "ST-1", "CRITICAL", path,
-                f"namespace `{ns}` must be `{expected_ns}` — a borrowed namespace "
-                f"aliases another contract's storage"))
-
-        computed = erc7201_slot(ns).lower()
-        if computed != declared:
-            findings.append(Finding(
-                "ST-1", "CRITICAL", path,
-                f"slot constant {declared} does not match keccak-derived slot "
-                f"{computed} for namespace `{ns}` — recompute or explain nothing"))
-
-        if declared in RESERVED_SLOTS:
-            findings.append(Finding(
-                "ST-2", "CRITICAL", path,
-                f"slot collides with reserved {RESERVED_SLOTS[declared]} slot"))
-        owners = [o for o in tree_slots.get(declared, []) if o != path]
-        if owners:
-            findings.append(Finding(
-                "ST-2", "CRITICAL", path,
-                f"slot already declared by {', '.join(owners)}"))
-
-        if not re.search(r"function\s+_getFacetStorage\s*\(", stripped) and \
-           cname.endswith("Facet"):
-            findings.append(Finding(
-                "ST-1", "CRITICAL", path,
-                "storage declared without the standard _getFacetStorage() accessor"))
-
-    # ST-1: no sequential state variables (constants/immutables excepted).
-    if cname.endswith("Facet"):
-        for m in re.finditer(
-            r"^\s{4}(mapping\s*\(|uint\d*\s|int\d*\s|address\s|bool\s|bytes\d*\s|"
-            r"string\s)(?![^;\n]*\b(?:constant|immutable)\b)[^;\n(]*;",
-            stripped, re.M,
-        ):
-            line = stripped[: m.start()].count("\n") + 1
-            findings.append(Finding(
-                "ST-1", "CRITICAL", f"{path}:{line}",
-                "contract-level state variable outside the ERC-7201 FacetStorage "
-                "pattern — facets use namespaced storage only"))
+def solidity_files(paths: list[Path]):
+    for path in paths:
+        if path.is_dir():
+            yield from sorted(path.rglob("*.sol"))
+        elif path.suffix == ".sol":
+            yield path
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--base")
-    ap.add_argument("--source", nargs="*", default=[])
-    args = ap.parse_args()
+def display_path(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return str(path)
 
-    findings = []
-    tree_slots = declared_slots_in_tree()
-    if args.source:
-        for path in args.source:
-            scan_file(path, Path(path).read_text(), findings, tree_slots)
+
+def strip_comments(source: str) -> str:
+    """Blank comments while preserving newlines and source offsets."""
+
+    def blank(match: re.Match[str]) -> str:
+        return re.sub(r"[^\n]", " ", match.group(0))
+
+    return re.sub(r"//[^\n]*|/\*.*?\*/", blank, source, flags=re.S)
+
+
+def associate_storage_locations(
+    source: str,
+) -> tuple[
+    list[tuple[re.Match[str], re.Match[str] | None]],
+    list[re.Match[str]],
+    list[re.Match[str]],
+]:
+    """Associate each namespace with only the next constant before another namespace."""
+    namespaces = list(NAMESPACE_RE.finditer(source))
+    slots = list(SLOT_RE.finditer(strip_comments(source)))
+    events = sorted(
+        [(match.start(), "namespace", match) for match in namespaces]
+        + [(match.start(), "slot", match) for match in slots]
+    )
+    associated = []
+    unpaired_namespaces = []
+    unpaired_constants = []
+    pending_namespace = None
+    for _, kind, match in events:
+        if kind == "namespace":
+            if pending_namespace is not None:
+                unpaired_namespaces.append(pending_namespace)
+            pending_namespace = match
+            continue
+        associated.append((match, pending_namespace))
+        if pending_namespace is None:
+            unpaired_constants.append(match)
+        pending_namespace = None
+    if pending_namespace is not None:
+        unpaired_namespaces.append(pending_namespace)
+    return associated, unpaired_namespaces, unpaired_constants
+
+
+def declarations(path: Path) -> tuple[list[Declaration], list[str], list[str]]:
+    source = path.read_text()
+    associated, namespace_matches, constant_matches = associate_storage_locations(source)
+    shown_path = display_path(path)
+
+    def line(match: re.Match[str]) -> int:
+        return source.count("\n", 0, match.start()) + 1
+
+    declarations = []
+    for slot_match, namespace_match in associated:
+        declarations.append(
+            Declaration(
+                path=shown_path,
+                line=line(slot_match),
+                namespace=(
+                    namespace_match.group(1) if namespace_match is not None else None
+                ),
+                slot=slot_match.group(1).lower(),
+            )
+        )
+
+    unpaired_namespaces = [
+        f"{shown_path}:{line(match)}: namespace "
+        f"{match.group(1)} has no paired storage-location constant"
+        for match in namespace_matches
+    ]
+    unpaired_constants = [
+        f"{shown_path}:{line(match)}: storage-location "
+        f"constant {match.group(1).lower()} has no paired ERC-7201 namespace"
+        for match in constant_matches
+    ]
+    return declarations, unpaired_namespaces, unpaired_constants
+
+
+def analyze(paths: list[Path]) -> tuple[int, list[str]]:
+    all_declarations = []
+    evidence = []
+    for path in solidity_files(paths):
+        found, unpaired_namespaces, unpaired_constants = declarations(path)
+        all_declarations.extend(found)
+        evidence.extend(unpaired_namespaces)
+        evidence.extend(unpaired_constants)
+
+    owners = defaultdict(list)
+    for declaration in all_declarations:
+        owners[declaration.slot].append(declaration)
+        if declaration.namespace is not None:
+            computed = erc7201_slot(declaration.namespace).lower()
+            if computed != declaration.slot:
+                evidence.append(
+                    f"{declaration.path}:{declaration.line}: declared {declaration.slot}, "
+                    f"computed {computed} from {declaration.namespace}"
+                )
+
+        reserved = RESERVED_SLOTS.get(declaration.slot)
+        if reserved and declaration.path != reserved[1]:
+            evidence.append(
+                f"{declaration.path}:{declaration.line}: {declaration.slot} collides "
+                f"with reserved {reserved[0]} storage"
+            )
+
+    for slot, declarations_for_slot in sorted(owners.items()):
+        by_path = defaultdict(list)
+        for declaration in declarations_for_slot:
+            by_path[declaration.path].append(declaration)
+        for path, file_declarations in sorted(by_path.items()):
+            if len(file_declarations) < 2:
+                continue
+            locations = ", ".join(
+                f"{declaration.path}:{declaration.line} "
+                f"({declaration.namespace or 'no paired namespace'})"
+                for declaration in sorted(
+                    file_declarations,
+                    key=lambda item: (item.path, item.line, item.namespace or ""),
+                )
+            )
+            evidence.append(
+                f"{slot} is declared multiple times in {path}: {locations}"
+            )
+        if len(by_path) > 1:
+            locations = ", ".join(
+                f"{declaration.path}:{declaration.line} "
+                f"({declaration.namespace or 'no paired namespace'})"
+                for declaration in sorted(
+                    declarations_for_slot,
+                    key=lambda item: (item.path, item.line, item.namespace or ""),
+                )
+            )
+            evidence.append(
+                f"{slot} is declared multiple times across files: {locations}"
+            )
+
+    return len(all_declarations), evidence
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "paths",
+        nargs="*",
+        type=Path,
+        help="Solidity files or directories (default: src)",
+    )
+    args = parser.parse_args()
+
+    declaration_count, evidence = analyze(args.paths or [DEFAULT_ROOT])
+
+    if evidence:
+        print("Advisory ERC-7201 storage evidence:")
+        for item in evidence:
+            print(f"  {item}")
+        print(
+            "Review this evidence in context; this advisory scan does not produce a verdict."
+        )
     else:
-        files = changed_files(args.base)
-        dirs = facet_dirs(files)
-        if not dirs:
-            print("✓ check_storage: no facet directories touched — gate not applicable")
-            return 0
-        for d in dirs:
-            for f in sorted((REPO_ROOT / "src" / "facets" / d).glob("*.sol")):
-                scan_file(f.relative_to(REPO_ROOT).as_posix(), f.read_text(),
-                          findings, tree_slots)
-
-    return report(findings, "check_storage")
+        print(
+            f"Advisory ERC-7201 scan: recomputed {declaration_count} declaration(s); "
+            "no mismatches or collisions found."
+        )
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

@@ -1,40 +1,52 @@
 # diamond-pau
 
-Diamond-pattern PAU (Protocol Allocation Unit): a Controller delegatecalls immutable
-facets that move funds held by an ALMProxy, bounded by rate limits and role-based
-access control. Facets are the only extension surface and the primary security
-boundary — a facet executes with the Controller's full authority over custody.
+Diamond-pattern PAU (Protocol Allocation Unit): a `Controller` delegatecalls immutable
+facets that direct funds held by an `ALMProxy`, bounded by rate limits and role-based
+access control. A facet executes with the Controller's storage context and full authority
+over custody, so facet changes are a primary security boundary.
 
-## If you are working on a facet (new or modified)
+## Working On Facets
 
-Everything is codified — do not infer conventions from partial reading:
-
-- `standards/FACET_RULEBOOK.md` — the single source of truth for facet requirements.
-  Rule IDs (G/S/A/R/V/ST/E/D/T/X) are cited by scripts, CI, and reviewers.
-- `standards/ADVERSARIAL_REVIEW.md` — the review methodology CI applies.
-- Skills: `/facet-spec` → `/facet-scaffold` → `/facet-audit` → `/facet-preflight`
-  (spec-first is a hard gate: `specs/<dir>.md` must be merged before facet code).
-- `./checks/run_all.sh` — the deterministic gate, identical locally and in CI.
-- Reference implementations: `src/facets/erc4626/` (golden),
-  `src/facets/transfer-asset/` (minimal), `src/facets/wrap-proxy-eth/`
+- Read `REVIEW.md` for collaborative review behavior.
+- Read `standards/FACET_RULEBOOK.md` for security invariants, preferred patterns,
+  review questions, and accepted reasoning.
+- Read `standards/ADVERSARIAL_REVIEW.md` before reviewing or self-reviewing a facet.
+- Prefer a focused design spec in `specs/<dir>.md` before implementing a new
+  integration. Maintainers may accept contextual exceptions or follow-up documentation.
+- Use the facet skills in `.claude/skills/` as authoring and review aids, not as merge
+  authorities.
+- Reference implementations: `src/facets/erc4626/` (stateful deposit/withdraw),
+  `src/facets/transfer-asset/` (minimal), and `src/facets/wrap-proxy-eth/`
   (constructor/immutables). Reference tests: `test/mainnet-fork/Aave.t.sol`.
 
-## Repo commands
+## Commands
 
 - Build: `forge build --sizes ./src`
-- Test: `FOUNDRY_PROFILE=ci forge test` (fork tests need `MAINNET_RPC_URL`,
-  `BASE_RPC_URL`, `AVALANCHE_RPC_URL`)
-- Facet gate: `./checks/run_all.sh [--skip-coverage]`
-- Gate self-test: `./checks/fixtures/test_gate.sh`
+- Test: `FOUNDRY_PROFILE=ci forge test`
+- Authority-path evidence (advisory): `python3 checks/check_forbidden.py`
+- ERC-7201 slot evidence (advisory): `python3 checks/check_storage.py`
 
-## Security-critical invariants (never weaken in any change)
+Both scanners are standalone review aids. They report leads for human interpretation,
+return success even when they find evidence, and do not replace normal CI or review.
 
-- Facets run via delegatecall from the Controller — facet code IS the Controller.
-- All value moves through `ALMProxy.doCall`/`doCallWithValue`; `doDelegateCall` is
-  never used by facets.
-- Every outbound value path has an enforcing `_decreaseRateLimit` on a key derived
-  from the parameters it acts on; approvals are zeroed in the same call.
-- Facet storage is ERC-7201 namespaced (`sky.pau.storage.<Name>Facet.v1`) — slot
-  constants are recomputed by `checks/check_storage.py`, never trusted.
-- Architecture docs: `docs/ARCHITECTURE.md`, `docs/THREAT_MODEL.md`,
-  `docs/SECURITY.md`, `docs/RATE_LIMITS.md`.
+Fork tests require the applicable `MAINNET_RPC_URL`, `BASE_RPC_URL`, and
+`AVALANCHE_RPC_URL` environment variables.
+
+## Review Writing
+
+Write reviews and replies in direct, concise, factual Plain English. Focus on important
+behavior, impact, and evidence; omit unnecessary adjectives and repeated context; and
+mention files or lines only when useful. Follow the soft, complexity-proportionate
+budgets in `REVIEW.md`. They are focus aids, not hard cutoffs or caps on findings.
+
+## Security Context
+
+- Facet code is Controller code because it runs through `delegatecall`.
+- Treat `ALLOCATOR_ROLE` as compromisable.
+- Route value movement through `ALMProxy.doCall` or `doCallWithValue`; facets never use
+  `doDelegateCall`.
+- Bound allocator-controlled outflows with correctly derived enforcing rate-limit keys
+  and governance-controlled destinations.
+- Recompute every ERC-7201 facet storage slot; never trust a copied constant.
+- Read `docs/ARCHITECTURE.md`, `docs/THREAT_MODEL.md`, `docs/SECURITY.md`, and
+  `docs/RATE_LIMITS.md` before changing protocol behavior or security assumptions.

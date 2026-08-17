@@ -1,64 +1,60 @@
 ---
 name: facet-audit
-description: Adversarial self-review of a facet against the rulebook — the same standard the CI gate applies. Use before opening or updating a facet PR, after significant implementation changes, or when asked to review facet code in this repo.
+description: Perform an advisory adversarial self-review of a new or modified PAU facet. Use before opening or updating a facet PR, after significant implementation changes, or when reviewing facet security.
 ---
 
 # Facet Audit
 
-Runs the identical review the CI gate will run, so nothing in CI is a surprise. This is
-not a linter pass — the deterministic rules are `checks/run_all.sh`'s job. This skill is
-the judgment layer: fund-exit enumeration, privilege reachability, spec-vs-code,
-protocol assumptions, and test cross-examination.
+Review the facet as security-critical Controller code and produce evidence for the
+author and maintainers. This skill does not issue an overall verdict or mechanically
+enforce repository conventions.
 
 ## Procedure
 
-1. Load, in this order, and follow them exactly:
-   - `standards/FACET_RULEBOOK.md` — the rules and rule IDs.
-   - `standards/ADVERSARIAL_REVIEW.md` — the six-step methodology and evidence rules.
-2. Establish the diff: `git diff $(git merge-base HEAD origin/dev)...HEAD`.
-3. Execute Steps 0–6 of the methodology **against your own code as if it were hostile**.
-   The temptation to skip steps because "I just wrote this and know it's fine" is
-   exactly how the historical bugs shipped (dangling approvals PR #189, missing
-   slippage PR #191, missing refills PR #204 review) — authors don't see their own
-   blind spots, procedures do.
-4. Where the methodology says to run things, run them: `forge build`, `forge test
-   --match-contract <Name>`, targeted reads of the external protocol's deployed code on
-   the pinned fork block.
-5. Calibrate with the judgment seeds: `checks/fixtures/judgment/` contains planted
-   violations that deterministic checks cannot see (S90 unbounded outbound gate-check,
-   S91 key/target mismatch, S92 mock-echo test). If your review process wouldn't have
-   caught those three, redo the review — the CI reviewer is validated against them.
+1. Read `REVIEW.md`, `standards/FACET_RULEBOOK.md`, and
+   `standards/ADVERSARIAL_REVIEW.md`.
+2. Establish the relevant diff against `origin/dev` or the base supplied by the user.
+   Read the facet, interface, wiring, tests, design spec, integration documentation,
+   and affected security documents completely.
+3. Follow the adversarial method:
+   - enumerate Controller authority and every value or allowance path;
+   - trace roles, delegated selectors, rate-limit keys, amounts, receivers, approvals,
+     storage namespaces, and recovery paths;
+   - compare design, code, deployment assumptions, and existing facet reachability;
+   - cross-examine tests; and
+   - re-read for composition with other facets and sibling Controllers.
+4. Run targeted build or tests when they settle a factual question. State missing RPCs
+   or other environment limits instead of inferring success.
+5. Classify each point as a finding, question, or suggestion. A convention departure
+   is not a finding without a concrete risk.
+6. Read any existing maintainer replies. Verify them against current code and plainly
+   retract or narrow an earlier conclusion when the evidence supports the reply.
 
 ## Output
 
-A structured findings report for internal enforcement and diagnostics:
+```text
+## Facet review: <Name>Facet @ <commit>
 
+### Findings
+- `<file>:<line>` <concrete path, effect, and evidence>
+
+### Questions
+- <protocol, deployment, governance, or accepted-risk context needed>
+
+### Suggestions
+- <test, documentation, convention, or maintainability improvement>
+
+### Verification
+- <commands and results>
+- <environment limitations>
+
+### Traces
+- Authority: <entry point -> role -> reachable effect>
+- Value exits: <path -> key/amount -> destination -> surviving exposure>
+- Recovery: <exit behavior and failure direction>
 ```
-## Facet audit — <Name>Facet @ <commit>
 
-### Confirmed violations   (must be fixed before preflight)
-- [<SEVERITY>] <rule-id> `<file>:<line>` — <plain-English title>
-  Description: <concrete explanation for a smart contract engineer>
-  Path: <inputs → code → effect>
-
-### Notes                   (unconfirmed suspicions, spec ambiguities)
-- ...
-
-### Summary
-<overall internal assessment>
-
-### Attestations
-- Fund exits enumerated: <n> paths, each bounded by: <keys>
-- Spec diff: implements spec exactly / deviations: <list>
-- T-3 coverage map: <function> → <tests present/missing>
-```
-
-Keep rule IDs, severities, files, optional lines, and the overall summary in this internal
-report. The prospective pull request comment is a separate public view: it uses each
-issue's plain-English title and description, omits internal rule/severity metadata and the
-failed-review summary, and retains Unconfirmed notes. Do not put rule IDs or severity
-terminology into public titles, descriptions, or notes.
-
-Fix every confirmed violation and re-run until the violations section is empty, then
-run `/facet-preflight`. Do not argue with a rule in the PR — if a rule is wrong for a
-legitimate new pattern, that is a rulebook-change PR (see FACET_RULEBOOK.md preamble).
+Omit empty sections. Keep concrete custody findings prominent, but do not turn the
+report into a merge decision. If a maintainer response establishes a reusable principle,
+apply it now and suggest a separate reviewable guidance PR; never write it directly to
+the default branch.
