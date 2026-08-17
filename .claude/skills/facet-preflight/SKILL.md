@@ -1,56 +1,41 @@
 ---
 name: facet-preflight
-description: Final gate before opening a facet PR — runs everything CI will run (deterministic checks, gate self-test, build, tests, coverage, adversarial audit) and produces the preflight report the PR template requires. Use when a facet is believed complete.
+description: Collect ordinary build, test, documentation, and advisory review evidence before opening or updating a PAU facet PR. Use when a facet is believed ready for maintainer review.
 ---
 
 # Facet Preflight
 
-CI's `Facet Gate` is a hard required check; a PR that fails it wastes a round-trip.
-Preflight runs the same deterministic gates locally and uses the CI adversarial-review
-instructions and schema to assemble the report the PR template asks for. Deterministic
-results reproduce CI; a local Claude result is predictive rather than authoritative
-because the model call is nondeterministic.
+Prepare concise evidence for reviewers. Preflight is a local readiness aid, not a merge
+gate, and its output is not proof that the facet is safe.
 
 ## Procedure
 
-Run each step; stop and fix on first failure:
-
-1. **Deterministic gate** — `./checks/run_all.sh`
-   (full run including coverage; needs `MAINNET_RPC_URL` etc. exported for fork tests).
-2. **Gate self-test** — `./checks/fixtures/test_gate.sh`
-   (proves your checkout's checks are intact; if this fails you've modified `checks/`
-   or `standards/` — facet PRs may not (G-2)).
-3. **Review output contracts** —
-   `python3 -m unittest checks/test_facet_gate_comment.py`.
-4. **Build & full test suite** —
-   `forge build --sizes ./src && FOUNDRY_PROFILE=ci forge test`
-   (the existing CI workflow runs this too; a facet PR must not break anything).
-5. **Adversarial audit** — `/facet-audit`, until confirmed-violations is empty.
-6. **CI comment preview** — run
-   `python3 checks/run_adversarial_review.py --base <exact-base> --head <exact-head>` and
-   inspect both `verdict.json` (internal metadata) and `comment.md` (public prose).
-7. **Docs freshness** — re-read `docs/<NAME>_INTEGRATION.md` against the final code:
-   keys, signatures, events, refill matrix (doc drift was the most-repeated PR #204
-   finding class).
+1. Read the current design spec, facet, interface, wiring, integration document, and
+   relevant threat-model changes for drift.
+2. Run `forge build --sizes ./src`.
+3. Run the narrowest affected tests first, then `FOUNDRY_PROFILE=ci forge test` when the
+   required RPC environment is available.
+4. Inspect coverage for unexercised authority and value paths. Do not treat a percentage
+   alone as a security conclusion.
+5. Run `/facet-audit` and resolve concrete defects. Keep open policy questions visible
+   for maintainers rather than inventing an answer.
+6. Inspect `git diff --check`, the final diff, and repository status. Do not modify or
+   remove unrelated worktree changes.
 
 ## Output
 
-Append to the PR description:
+Add a concise verification section to the PR:
 
-```
-## Preflight report
+```text
+## Verification
 
-- checks/run_all.sh: PASS (base: <merge-base sha>)
-- gate self-test: 23/23
-- review output contracts: 3/3
-- forge build --sizes: PASS
-- forge test (ci profile): <n> passed, 0 failed
-- coverage src/facets/<dir>/: 100.0% lines, 100.0% branches
-- /facet-audit: 0 confirmed violations, <n> notes (attached below)
-- spec: specs/<dir>.md @ <merged commit>
-
-<audit report>
+- `forge build --sizes ./src`: <result>
+- targeted tests: <commands and results>
+- `FOUNDRY_PROFILE=ci forge test`: <result or reason not run>
+- coverage reviewed: <relevant gaps or result>
+- facet audit: <finding/question/suggestion counts and link or summary>
+- spec and docs checked against final code: <yes or remaining follow-up>
 ```
 
-Numbers, not adjectives. The CI reviewer treats the report as claims and re-derives
-everything (X-6) — its purpose is to make *you* run the gates, not to persuade anyone.
+Report numbers and limitations. Do not announce an overall result, paste obsolete gate
+reports, or imply that this evidence replaces maintainer review.

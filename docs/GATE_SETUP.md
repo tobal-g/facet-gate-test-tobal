@@ -1,108 +1,107 @@
-# Facet Gate — Activation Guide (repo admins)
+# Advisory Review Automation
 
-Everything in this repo's facet gate ships inert until two admin actions are taken.
-Total effort: ~10 minutes. Until both are done, the gate runs but does not block.
+Claude review is a teammate workflow, not a facet gate. It posts findings, questions,
+and suggestions while maintainers retain every policy and merge decision. Normal build,
+test, repository coverage, and human-review requirements remain independent.
 
-## 1. Add the Claude and RPC credentials (2 min)
+## Repository Setup
 
-Settings → Secrets and variables → Actions. Add these as repository secrets, or confirm
-that organization secrets with these names grant access to this repository:
+1. Configure `CLAUDE_CODE_OAUTH_TOKEN` as a repository or organization Actions secret
+   with access to this repository. Rotate it under the normal secret-management policy.
+2. Give Claude only the permissions each job needs. Automatic and authorized `@claude`
+   runs may write pull-request comments directly; feedback learning keeps a separate
+   fixed `github-script` publisher for comments, branches, and guidance pull requests.
+3. Do not add the Claude review job to required branch-protection checks. Remove legacy
+   `Facet Gate` statuses from branch protection while keeping ordinary CI checks.
+4. Enable automatic review only for trusted repository branches. Fork submissions and
+   comment-triggered runs must not execute pull-request-controlled code with base
+   repository credentials.
+5. Support maintainer `@claude` interactions on pull-request issue comments, review
+   comments, and replies. Run them from a protected default-branch checkout and let
+   Claude post each response as a normal new top-level comment. Load that checkout's
+   `CLAUDE.md`, `REVIEW.md`, and standards guidance rather than instructions supplied by
+   the PR.
 
-- `CLAUDE_CODE_OAUTH_TOKEN` — a dedicated Claude Code OAuth token. Rotate it according
-  to the repository's secret-management policy. The job caps itself at 50 turns.
-- `MAINNET_RPC_URL`, `BASE_RPC_URL`, and `AVALANCHE_RPC_URL` — dedicated, revocable,
-  low-quota RPC endpoints for review. The workflow exposes these values directly to
-  Claude and to any allowed Forge test it runs; provider quotas, rotation, and access
-  controls must therefore bound their impact.
+The non-blocking `review-context` job checks out the exact base SHA separately from the
+synthetic PR merge, runs only the trusted base version of `checks/review_context.py`, and
+uploads observations for the reviewed head. Foundry is installed before collection so
+`cast` is available to recompute ERC-7201 slots. The job has no Claude or RPC secret and
+never executes a PR-supplied script. Automatic review waits for this job but continues
+if context generation or artifact download is unavailable. Context observations are
+untrusted review data, not findings or verdicts.
 
-The RPC values are also available to the deterministic job. Organization-level Actions
-secrets are sufficient when the repository has access to them; a separate GitHub
-Environment is not required.
+There is a one-time rollout limitation for the pull request that first introduces the
+collector: its base commit may not contain `checks/review_context.py`, so the trusted
+base copy cannot run and automatic review proceeds without context. After that pull
+request merges, normal later pull requests use the collector from their base commit.
+Never execute the pull-request-authored collector as a fallback.
 
-## 2. Make the checks required (3 min)
+The automatic job is limited to non-draft branches in this repository. It follows the
+previous trust model: the repository root contains protected base-branch guidance (the
+pinned Claude action may restore protected files from the current base branch), the
+synthetic merge is isolated under `pr-merge/` with recursive dependencies, and Claude
+receives the review RPC variables. Foundry is installed, and Claude may run the narrow
+allowed Forge command families against `--root pr-merge` when useful. Tests are
+available, not mandatory. Fork and comment-triggered Claude jobs keep protected
+checkouts, receive no permission to execute PR code, and do not run tests.
 
-Settings → Branches → branch protection rule for `dev` (and `master` if facet PRs can
-ever target it) → **Require status checks to pass** → add:
+## Review Behavior
 
-- `Facet Gate / Deterministic checks`
-- `Facet Gate / Gate self-test (seeded defects)`
-- `Facet Gate / Adversarial review`
+The workflow should follow `REVIEW.md` and
+`standards/ADVERSARIAL_REVIEW.md`:
 
-Notes:
-- Non-facet PRs: the deterministic job passes vacuously and the adversarial review is
-  skipped (a skipped check satisfies branch protection). Maintainer PRs aren't slowed.
-- Fork PRs never receive the repository secrets (the workflow uses the `pull_request`
-  trigger), so the adversarial review cannot run on them and they cannot merge. External
-  teams get a branch in this repository after spec approval.
+- classify points as findings, questions, or suggestions;
+- support concrete claims with code paths and evidence;
+- treat deterministic warnings as context, not conclusions;
+- avoid duplicate comments and overall verdicts;
+- write direct, concise, factual Plain English focused on behavior, impact, and evidence;
+- use the soft, complexity-proportionate writing budgets in `REVIEW.md` without dropping
+  material points or enforcing a technical length limit;
+- read the full conversation before responding;
+- retract or narrow a point when code evidence changes the conclusion; and
+- treat ordinary authorized maintainer replies as feedback without requiring special
+  learning syntax.
 
-## 3. Operating model (context, not action)
+If the repository requires all conversations to be resolved, automatic findings should
+use a top-level summary with file and line links rather than bot-created inline threads
+that could indirectly block merge.
 
-- The rulebook (`standards/FACET_RULEBOOK.md`) is owned by whoever maintains this repo.
-  Every change to `standards/` or `checks/` must keep
-  `./checks/fixtures/test_gate.sh` green — CI runs it on every PR, which forces rules,
-  scripts, and seeded fixtures to evolve together (this is the anti-rot mechanism).
-- No per-PR waivers exist by design. Pattern changes land as rulebook PRs first.
-  Grandfathered deviations live in `checks/exceptions.json`, scoped rule+file, with
-  rationale — extend it only via standards PRs.
-- Humans review only green PRs. The gate's findings comment (posted on the PR) is the
-  starting point; `notes` in the verdict are the unconfirmed suspicions worth a look.
-- Open item at handoff: T-7's 100%-coverage bar was validated mechanically but not yet
-  against a full fork run (local archive-RPC limits). The first facet PR — or a dry
-  run of `python3 checks/check_coverage.py --base origin/dev~1` on a facet-touching
-  commit in CI — confirms it. If the golden facet can't reach 100% branch, tune the
-  bar via a standards PR (`--min-branch` flag in `checks/run_all.sh` + rulebook T-7).
+## Guidance Learning
 
-## 4. Cost & noise controls
+Automatic and conversational Claude runs may post only their top-level pull-request
+comments; they do not modify repository content. A reusable lesson from maintainer
+discussion may trigger a separate, narrowly permissioned path that:
 
-- The review job is path-gated (runs only when `src/facets/**` changes) and
-  concurrency-capped per PR (new pushes cancel stale runs).
-- `--max-turns 50` bounds each review; the structured-output schema prevents
-  free-form verdicts.
-- Claude has the existing read-only `Read`, `Grep`, and `Glob` tools plus narrow,
-  read-only Git command families. Its only executable-code permissions are
-  `Bash(forge build:*)`, `Bash(forge test:*)`, `Bash(forge coverage:*)`, and
-  `Bash(forge inspect:*)`; arbitrary Bash is not allowed.
-- `show_full_output` is disabled, and the workflow uploads no Claude transcript.
-- If a review job flakes (API outage), re-run the single job from the Checks tab.
+1. verifies the discussion and current code;
+2. creates or updates a dedicated guidance branch;
+3. proposes a focused change only to `REVIEW.md`; and
+4. opens a normal pull request for maintainer review.
 
-## 5. Local review and comment preview
+Never write learned guidance directly to the default branch. Do not convert one-off
+exceptions into general policy without evidence that the reasoning is reusable.
+Standards changes are ordinary human-authored pull requests and are outside automated
+learning output.
 
-Run the deterministic checks and seeded-defect self-test independently; both are fully
-reproducible and use the same commands as CI:
+## Operational Checks
 
-```bash
-./checks/run_all.sh --base <exact-base>
-./checks/fixtures/test_gate.sh
-python3 -m unittest checks/test_facet_gate_comment.py
-```
+After workflow changes are reviewed:
 
-An authenticated local Claude CLI can perform a read-only preview of an exact base/head
-pair with the review prompt and structured-output schema embedded in the workflow:
+- confirm Claude's check is not required by branch protection;
+- confirm normal build, test, and coverage checks remain required;
+- inspect job permissions separately for automatic review, `@claude` interaction, and
+  guidance proposals;
+- test automatic review and ordinary maintainer replies on a same-repository branch;
+- test that an untrusted fork cannot access secrets or execute privileged code;
+- test that an updated head may receive a new review, while a run with no new useful
+  information avoids posting or posts only a brief status when needed;
+- test that every direct `@claude` trigger receives a normal new response rather than
+  editing an earlier comment;
+- test that unavailable review context does not prevent automatic review;
+- test a supported maintainer counterargument and confirm Claude acknowledges the
+  changed conclusion; and
+- test that reusable learning opens a reviewable guidance PR rather than writing to the
+  default branch.
 
-```bash
-python3 checks/run_adversarial_review.py \
-  --base <exact-base> \
-  --head <exact-head> \
-  --output-dir .facet-gate-preview/<case>
-```
-
-The runner resolves both revisions to commit SHAs, reviews the head in a detached
-temporary worktree, recursively initializes its dependencies, and writes `verdict.json`
-and `comment.md`. It deliberately does not expose RPC credentials or execute Forge.
-The verdict retains internal rule IDs, severities, files, optional lines, titles,
-descriptions, notes, and the summary. The prospective public comment keeps the PASS/FAIL
-heading and Unconfirmed notes, uses plain-English issue titles and descriptions, and does
-not add internal rule/severity or automatic file/line labels; failed comments omit the
-overall summary.
-
-Inspect both files before pushing. The local Claude result is incomplete and predictive,
-not authoritative: it reviews an exact head while GitHub authoritatively reviews its
-synthetic merge, and model calls are nondeterministic.
-
-## 6. Remote-only activation checks
-
-After explicit approval, verify on a same-repository facet branch that the Claude action
-can use each allowed Forge family, including fork tests through all three RPC endpoints,
-while the job retains read-only checkout credentials, hidden full output, and no
-transcript artifact. These properties cannot be proven locally without repository
-secrets and the GitHub Actions service.
+GitHub authentication, branch protection, workflow permissions, and event behavior must
+be verified in the repository settings and Actions service; local documentation checks
+cannot prove them.

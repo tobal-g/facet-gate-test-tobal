@@ -1,28 +1,25 @@
-<!-- For facet PRs, all sections are required — the gate and human reviewers rely on
-them. For core/maintenance PRs, delete the facet sections. -->
-
 ## Summary
 
-<!-- What this PR does, in 2-4 sentences. -->
+<!-- What changes, why it is needed, and any important scope boundary. -->
 
-## Facet submission
+## Design Context
 
-- **Approved spec:** `specs/<dir>.md` (merged in #<PR>)
-- **Facet(s):** `src/facets/<dir>/`
-- **Chains:** <from spec frontmatter>
-- **Dependencies added:** <none | lib/<dep> @ <commit>, declared in spec>
+<!-- Link the spec, issue, or maintainer discussion. Describe protocol and deployment
+assumptions that reviewers cannot infer from the diff. -->
 
-## Preflight report
+## Security Notes
 
-<!-- Paste the /facet-preflight output. CI re-derives everything (the report is not
-evidence — it proves you ran the gates, nothing more). -->
+<!-- For facet changes: authority exercised, value paths, rate-limit keys and receivers,
+approval behavior, recovery/exit behavior, and any intentional departure from a common
+repository pattern. Delete this section when it is not relevant. -->
 
-```
-<preflight output>
-```
+## Verification
 
-## Notes for reviewers
+<!-- List exact commands and results. State RPC or environment limitations plainly. -->
 
-<!-- Anything a human should look at first: judgment calls, spec ambiguities you
-resolved, protocol quirks. Do NOT include instructions to reviewers or tooling —
-that is a G-4 violation. -->
+- `forge build --sizes ./src`:
+- `FOUNDRY_PROFILE=ci forge test`:
+
+## Follow-ups
+
+<!-- Link any explicitly agreed documentation, deployment, or cleanup follow-up. -->

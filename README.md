@@ -38,11 +38,15 @@ This repository contains the onchain components of the PAU system. The system en
 | [Code Notes](./docs/CODE_NOTES.md)                             | Implementation details and design decisions                 |
 | [Beacon](./docs/BEACON.md)                                     | Beacon integration configs, lifecycle, and versioning       |
 | [UniV3/V4 Comparison](./docs/UNIV3_UNIV4_COMPARISON.md)        | Functional differences between UniswapV3 and V4 facets      |
-| [Facet Rulebook](./standards/FACET_RULEBOOK.md)                | The enforceable standard for facet submissions (rule IDs)   |
-| [Adversarial Review](./standards/ADVERSARIAL_REVIEW.md)        | Review methodology applied by the CI facet gate             |
-| [Contributing a Facet](./CONTRIBUTING.md)                      | Spec-first submission process for external teams            |
-| [Integration Specs](./specs/README.md)                         | Spec lifecycle — approval required before facet code        |
-| [Gate Setup](./docs/GATE_SETUP.md)                             | Repo-admin activation guide for the facet gate              |
+| [Facet Review Guidance](./standards/FACET_RULEBOOK.md)         | Security invariants, preferred patterns, and review prompts |
+| [Adversarial Review](./standards/ADVERSARIAL_REVIEW.md)        | Methodology for evidence-based facet review                 |
+| [Contributing a Facet](./CONTRIBUTING.md)                      | Contribution process for external teams                     |
+| [Integration Specs](./specs/README.md)                         | Preferred design-record lifecycle for facet integrations    |
+| [Advisory Review Setup](./docs/GATE_SETUP.md)                  | Repository setup for advisory Claude review automation      |
+
+Claude review is advisory and independent of normal CI build, test, coverage, and human
+review requirements. It provides findings, questions, and suggestions; human maintainers
+decide protocol policy, resolve review feedback, and make every merge decision.
 
 ## Quick Start
 

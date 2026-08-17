@@ -1,73 +1,49 @@
 ---
 name: facet-scaffold
-description: Generate a rulebook-conformant skeleton for a new PAU facet from its approved spec — contracts, interface, fork/integration/unit test files, FacetVersions and ForkTestBase wiring, and the integration doc stub. Use after the spec in specs/<dir>.md has been approved and merged.
+description: Create a focused PAU facet starting structure from an agreed integration design. Use after maintainers have enough design context to begin implementation.
 ---
 
 # Facet Scaffold
 
-Generates the complete file set for a facet PR so that structure, naming, and wiring
-conform to `standards/FACET_RULEBOOK.md` from the first commit. The scaffold is a
-faithful starting point, not a finished facet: every generated body must then be
-implemented against the spec, and `/facet-audit` + `/facet-preflight` decide readiness.
+Create the smallest useful starting structure for the integration. Repository examples
+are defaults, not rigid templates; adapt them to the protocol while preserving the
+custody and storage invariants in `standards/FACET_RULEBOOK.md`.
 
-## Preconditions
+## Before Editing
 
-- `specs/<dir>.md` exists on `dev` (merged = approved). If not, stop and use
-  `/facet-spec` first — code before spec fails the gate (G-1).
-- Read the spec fully; it defines the function list, keys, chains, and dependencies.
+1. Read `REVIEW.md`, `standards/FACET_RULEBOOK.md`, and the integration design.
+2. Confirm the intended functions, roles, chains, rate-limit identities, receivers,
+   approvals, protocol addresses, trust assumptions, and recovery behavior.
+3. If material policy is unresolved, ask maintainers before generating a large surface.
 
-## Reference implementations (copy their shape, not their protocol logic)
+## References
 
-- Default: `src/facets/erc4626/` — storage, admin setter, allocator ops with
-  decrease/try-increase, approve-then-zero, balance-delta, keyed getters.
-- Minimal stateless: `src/facets/transfer-asset/`.
-- Constructor + immutables: `src/facets/wrap-proxy-eth/`.
-- Auxiliary UUPS module (only if the spec declares one): `src/facets/weeth/`,
-  `src/facets/otc/`.
-- Tests: `test/mainnet-fork/Aave.t.sol` (fullest), `test/mainnet-fork/ERC4626.t.sol`;
-  integration dispatch tests: `test/integration/facets/AaveFacet.t.sol`.
+- `src/facets/erc4626/`: common stateful deposit/withdraw pattern
+- `src/facets/transfer-asset/`: minimal stateless pattern
+- `src/facets/wrap-proxy-eth/`: constructor and immutable pattern
+- `src/facets/weeth/` and `src/facets/otc/`: auxiliary module patterns
+- `test/mainnet-fork/Aave.t.sol`: fork-test organization
 
-## Generate
+## Scaffold
 
-For facet `<Name>` in `src/facets/<dir>/`:
+For `<Name>` in `src/facets/<dir>/`, add only what the integration needs:
 
-1. **`I<Name>Facet.sol`** — `interface I<Name>Facet is IFacet`; full NatSpec on every
-   member; sections `Events` (alphabetical, `<Name><Action>` naming, subject indexed) →
-   `Interactive Functions` → `Variables` → `View/Pure Functions` (S-5, E-1, E-2, D-2).
-2. **`<Name>Facet.sol`** — `contract <Name>Facet is I<Name>Facet, Facet`; sections in
-   S-5 order; ERC-7201 storage only if the spec declares admin parameters (namespace
-   `sky.pau.storage.<Name>Facet.v1` — **derive the slot constant with
-   `cast keccak`, never copy one**; `checks/check_storage.py` recomputes it);
-   `_LIMIT_*` constants; `VERSION = "1.0.0"`; every external state-changing function
-   `nonReentrant onlyRole(...)` with `override` and `/// @inheritdoc`; in-file
-   `I<X>Like` shims for the external protocol (no lib imports, S-6); require-strings
-   `"<Name>Facet/<kebab-reason>"` (E-3).
-3. **Test skeletons**, one per spec chain:
-   - `test/<chain>-fork/<Name>.t.sol`: `abstract contract <Name>_TestBase is
-     ForkTestBase` (rate-limit config as the chain's governance executor,
-     `_getBlock()` override), one `<Controller>_<Name>_<Function>_Tests` contract per
-     function, each pre-populated with the full T-3 set as failing stubs:
-     `_reentrancy`, `_notAllocator`, `_zeroMaxAmount`, `_rateLimitBoundary`,
-     guard boundaries, success (balance deltas on all three domains + event + exact
-     decrement + `vm.record()`/`_assertReentrancyGuardWrittenToTwice()`), paired-limit
-     variants.
-   - `test/integration/facets/<Name>Facet.t.sol`: wiring, admin-setter auth/reentrancy/
-     validation, `test_get<Action>RateLimitKey` derivations.
-   - Attack-test stubs in `test/mainnet-fork/Attacks.t.sol` (additions only) for every
-     mutable third-party read the spec identifies (T-4).
-4. **Wiring** (additions only, G-2): each target chain's `ForkTestBase.t.sol` gets a
-   `_wire<Name>Facet` block including `IFacet.VERSION.selector`, `beacon.setIntegration`
-   wiring, role grants, and rate limits; `test/unit/FacetVersions.t.sol` gets its four
-   edits (import, field, instantiation, `assertEq(..., "1.0.0")`).
-5. **`docs/<NAME>_INTEGRATION.md`** — stub with the D-1 required sections: protocol +
-   trust assumptions, per-function keys and refill matrix, event signatures, operational
-   requirements, failure modes. Every `LIMIT_*` string and event name in the code must
-   appear here (the gate greps for drift).
-6. **Dependencies** — only those the spec declares (G-3): submodule pinned to the
-   spec's commit, remapping in `foundry.toml`.
+1. `I<Name>Facet.sol` with the external surface, events, and complete NatSpec.
+2. `<Name>Facet.sol` inheriting the interface and `Facet`, with typed external protocol
+   calls, `VERSION`, appropriate role and reentrancy guards, and zero-checked immutables
+   when the instance is bound to fixed deployments.
+3. ERC-7201 storage only when the facet needs state. Use
+   `sky.pau.storage.<Name>Facet.v1`, derive the slot independently, and verify it with
+   `checks/check_storage.py` rather than copying an existing constant.
+4. Rate-limit key constants and pure getters that identify the actual asset, venue,
+   route, recipient, or other mutable identity used by allocator paths.
+5. Targeted integration and fork-test files, dispatch wiring, and version coverage.
+   Start with authorization, unconfigured keys, exact boundaries, balances, receivers,
+   approvals, events, slippage, and recovery paths relevant to this protocol.
+6. `docs/<NAME>_INTEGRATION.md` describing trust, flows, keys, approvals, setup, failure
+   modes, monitoring, and recovery. Update shared threat or operational documents when
+   the facet introduces a reusable assumption.
+7. Only dependencies justified by the design, pinned to the intended upstream source.
 
-## After generating
-
-Run `forge build` and `./checks/run_all.sh --skip-coverage` immediately — the skeleton
-must pass structure/forbidden/storage checks *before* protocol logic goes in. Then
-implement, keeping `/facet-audit` in the loop rather than saving review for the end.
+Do not generate failing placeholder bodies or exhaustive boilerplate that obscures the
+integration's real risks. Build early, then implement and test in small increments.
