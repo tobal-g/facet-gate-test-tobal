@@ -106,11 +106,13 @@ request records it for future reviews rather than delaying the current conversat
 
 The automatic review comment is a plain bullet list of the substantive points and
 nothing else: no headings, no verdict, no summary paragraph, no trace narrative, no
-verification section. One bullet per point, one or two short sentences each. Questions
-to maintainers appear as ordinary bullets alongside findings and suggestions.
+verification section. One bullet per point, one or two short sentences each, with a
+blank line between bullets so the rendered list keeps breathing room. Questions to
+maintainers appear as ordinary bullets alongside findings and suggestions.
 
 ```text
 - <what the code does, why it matters, where>
+
 - <question for maintainers, and why the answer matters>
 ```
 
