@@ -43,25 +43,21 @@ rationale. Do not infer severity from novelty, convention, or scanner output alo
 
 ## Writing
 
-Write direct, concise, factual Plain English, in the voice of a teammate sharing
-observations. Phrase every point as information for the maintainers, not as a demand:
-state what the code does and why it matters, never "you must" or remediation orders.
-Focus on important behavior, impact, and evidence. Omit unnecessary adjectives, repeated
-context, and details that do not help a maintainer understand or act on the point.
-Mention files and lines only when they are useful for locating or understanding the
-evidence.
+The readers are senior smart contract developers. Write plain English, in the voice of
+a teammate sharing observations: state what the code does and why it matters, never
+"you must" or remediation orders. Start with the important information right away — no
+introductions and no redundant conclusions. You decide what is important from the
+context you already have; say that and leave the rest out. Mention files, lines, and
+technical detail only when necessary, and skip unnecessary adjectives.
+
+Budget: about 250 words for an automatic review comment and about 100 words for a
+conversational reply. Material findings are never dropped to meet the budget, and no
+workflow code enforces a length limit.
 
 Public comments never cite rule IDs, severity labels, or the words "rulebook",
 "standard", "violation", or "advisory"; describe the issue itself in ordinary
 smart-contract engineering language. Rule IDs and severities belong in the internal
 technical analysis that the workflow writes to its logs.
-
-Each point should normally use no more than two short sentences unless more is necessary
-for accuracy. Scale the response to the complexity and importance of the review. Aim for
-about 500 words for an automatic review summary and about 200 words for a conversational
-reply. These are soft focus budgets, not hard cutoffs, and they never cap the number of
-findings or other substantive points. Complete and accurate material findings take
-priority; no workflow code should enforce review or comment length limits.
 
 ## Responding To Feedback
 
