@@ -43,6 +43,7 @@ SHARED_FILES = {
     "test/mainnet-fork/Attacks.t.sol",
     "docs/THREAT_MODEL.md",
     "src/libraries/RateLimitHelpers.sol",
+    "test/unit/rate-limits/RateLimitHelpers.t.sol",
 }
 FORK_DIRS = ("mainnet-fork", "base-fork", "avalanche-fork")
 HUNK_RE = re.compile(

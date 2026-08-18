@@ -155,6 +155,10 @@ class ReviewContextTests(unittest.TestCase):
             "integration_doc: RISKY_INTEGRATION.md\ndependencies: []\n---\n",
         )
         self.repo.write("docs/RISKY_INTEGRATION.md", "integration\n")
+        self.repo.write(
+            "test/unit/rate-limits/RateLimitHelpers.t.sol",
+            "contract RateLimitHelpersTest {}\n",
+        )
         self.repo.write("test/mainnet-fork/Risky.t.sol", "contract RiskyForkTest {}\n")
         self.repo.write(
             "test/integration/facets/RiskyFacet.t.sol",
@@ -254,6 +258,8 @@ class ReviewContextTests(unittest.TestCase):
         threat_model = shared["docs/THREAT_MODEL.md"]
         self.assertEqual(threat_model["deletion_lines"], 0)
         self.assertTrue(threat_model["additions_only"])
+        helper_tests = shared["test/unit/rate-limits/RateLimitHelpers.t.sol"]
+        self.assertTrue(helper_tests["additions_only"])
 
         self.assertIn("lib/example/README.md", evidence["dependency_paths"])
         for path in (

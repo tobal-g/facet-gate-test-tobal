@@ -56,14 +56,19 @@ The PR may only touch:
 - `test/unit/<Name>*.t.sol` (auxiliary-module unit tests)
 - `docs/<NAME>_INTEGRATION.md`
 
-**Shared paths (additions only — the diff may not delete or modify existing lines):**
+**Shared paths (additions only — the diff may not delete or modify existing lines,
+with the one exception noted for the fork test bases):**
 - `test/unit/FacetVersions.t.sol`
 - `test/mainnet-fork/ForkTestBase.t.sol`, `test/base-fork/ForkTestBase.t.sol`,
-  `test/avalanche-fork/ForkTestBase.t.sol`, `test/integration/TestBase.t.sol`
+  `test/avalanche-fork/ForkTestBase.t.sol`, `test/integration/TestBase.t.sol` —
+  additions plus the mechanically required registration edit: rewriting the
+  `integrationIds` array-size literal to account for the new facet. No other
+  existing line may change.
 - `test/interfaces/IMainnetControllerFull.sol`, `test/interfaces/IForeignControllerFull.sol`
 - `test/mainnet-fork/Attacks.t.sol`
 - `docs/THREAT_MODEL.md`
-- `src/libraries/RateLimitHelpers.sol` (new `make*Key` free functions only)
+- `src/libraries/RateLimitHelpers.sol` (new `make*Key` free functions only) and
+  `test/unit/rate-limits/RateLimitHelpers.t.sol` (tests for those additions only)
 - `.gitmodules`, `foundry.toml`, `foundry.lock`, `lib/<dep>` (only under G-3)
 
 **Everything else is off-limits** — core contracts (`src/*.sol`, `src/facets/Facet.sol`,
