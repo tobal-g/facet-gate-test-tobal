@@ -23,6 +23,9 @@ Do not describe a repository convention as a finding unless the departure create
 demonstrable risk. Do not describe an unresolved security path as a question merely to
 sound agreeable.
 
+Use severity labels only when they help prioritize a concrete impact, and explain the
+rationale. Do not infer severity from novelty, convention, or scanner output alone.
+
 ## Evidence
 
 - Trace current code before making a behavioral claim. For facets, trace custody,
@@ -90,18 +93,6 @@ propose it.
 
 Apply a supported lesson to the current review immediately; the separate guidance pull
 request records it for future reviews rather than delaying the current conversation.
-
-## Historical Calibration
-
-- **PR #215:** accepted Aave V4's fail-safe exit asymmetry, distinguished runtime facet
-  enforcement from governance configuration, and focused on exact boundary behavior.
-- **PR #216:** required policy questions about governance ownership and a code trace of
-  whether an existing Uniswap facet could provide the path. Initial assumptions were
-  revisable when the actual interface and reachability showed otherwise.
-- **PR #218:** treated retrospective specification timing as contextual and accepted a
-  documentation follow-up instead of applying a new process convention retroactively.
-
-These examples teach reasoning, not case-specific exemptions.
 
 ## Review Shape
 

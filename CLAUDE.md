@@ -25,6 +25,8 @@ over custody, so facet changes are a primary security boundary.
 - Test: `FOUNDRY_PROFILE=ci forge test`
 - Authority-path evidence (advisory): `python3 checks/check_forbidden.py`
 - ERC-7201 slot evidence (advisory): `python3 checks/check_storage.py`
+- Review automation tests:
+  `python3 -m unittest checks/test_claude_workflow.py checks/test_advisory_scanners.py checks/test_review_context.py`
 
 Both scanners are standalone review aids. They report leads for human interpretation,
 return success even when they find evidence, and do not replace normal CI or review.
@@ -34,10 +36,8 @@ Fork tests require the applicable `MAINNET_RPC_URL`, `BASE_RPC_URL`, and
 
 ## Review Writing
 
-Write reviews and replies in direct, concise, factual Plain English. Focus on important
-behavior, impact, and evidence; omit unnecessary adjectives and repeated context; and
-mention files or lines only when useful. Follow the soft, complexity-proportionate
-budgets in `REVIEW.md`. They are focus aids, not hard cutoffs or caps on findings.
+Follow `REVIEW.md` for review categories, writing and response behavior, budgets, and
+output shape.
 
 ## Security Context
 

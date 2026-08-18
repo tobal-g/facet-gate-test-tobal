@@ -1,12 +1,9 @@
 # Adversarial Facet Review Method
 
-This method helps reviewers investigate facets as security-critical Controller code
-while participating as teammates in pull-request discussion. It produces evidence,
-questions, and suggestions. It does not make the merge decision or turn reviewer
-judgment into a required status check.
+This method helps reviewers investigate facets as security-critical Controller code.
 
-Read `REVIEW.md` first for review behavior and
-`standards/FACET_RULEBOOK.md` for the technical guidance.
+Read `REVIEW.md` first for general review categories, writing and response behavior,
+budgets, and output shape. Read `standards/FACET_RULEBOOK.md` for technical guidance.
 
 ## Posture
 
@@ -19,21 +16,6 @@ Read `REVIEW.md` first for review behavior and
   hypotheses against code, tests, deployed behavior, and maintainer-confirmed intent.
 - Be adversarial toward the code path, not the contributor. A novel design is not a
   defect merely because it differs from the nearest precedent.
-
-## Evidence And Comment Types
-
-Classify each review point before posting it:
-
-1. **Finding:** code supports a concrete unwanted path or broken security property.
-   State the inputs, reachable code, effect, and why existing bounds do not contain it.
-2. **Question:** the conclusion depends on protocol intent, deployment state,
-   governance ownership, accepted risk, or another maintainer policy choice.
-3. **Suggestion:** a convention, test, documentation, readability, or maintenance
-   improvement whose absence does not itself prove unsafe behavior.
-
-Do not promote uncertainty into a finding. Do not downgrade a demonstrated custody
-path into a style note. Use severity language only when it helps humans prioritize a
-concrete impact; do not issue an overall verdict.
 
 ## Procedure
 
@@ -119,49 +101,3 @@ for dropped key parameters, wrong-direction refills, fee or decimal mismatches,
 overridable receivers, conditional approval cleanup, existence checks on outflows,
 stale external reads, ABI mismatches, and interactions with other facets or sibling
 Controllers that neither component reveals alone.
-
-## Discussion And Revision
-
-Ordinary replies from authorized maintainers are feedback; no phrase such as "update
-your guidance" is required. On the next applicable review run:
-
-1. Read the original point, the full reply thread, and the relevant current code.
-2. Decide whether the reply disproves the point, establishes a one-off contextual
-   exception, answers a policy question, or reveals a reusable principle.
-3. Verify factual claims against code. Maintainer intent resolves policy; it does not
-   override contradictory execution evidence.
-4. If the conclusion changed, say so plainly and retract or narrow the earlier point.
-5. Apply the corrected conclusion throughout the current review.
-
-If the lesson generalizes, the automated learning path may propose a focused change to
-`REVIEW.md` on a separate branch and open a normal reviewable pull request. It must not
-modify standards or write learned guidance directly to the default branch. Standards
-changes are ordinary human-authored pull requests. Prefer revising an existing principle
-over recording an ever-growing list of conversation excerpts.
-
-## Review Output
-
-Follow the writing guidance and soft budgets in `REVIEW.md`. Use direct, concise,
-factual Plain English focused on behavior, impact, and evidence. Omit unnecessary
-adjectives and repeated context, and mention files or lines only when useful. Each point
-should normally use no more than two short sentences unless accuracy requires more; do
-not omit material findings to meet a budget.
-
-Use a concise top-level summary:
-
-```text
-## Findings
-- <concrete path, effect, and evidence>
-
-## Questions
-- <policy or deployment context needed>
-
-## Suggestions
-- <non-blocking improvement and rationale>
-
-## Verification
-- <commands or evidence consulted, plus limitations>
-```
-
-Omit empty sections. Do not submit a request-changes review, announce an overall
-result, or imply that silence is approval. Maintainers own resolution and merge.
