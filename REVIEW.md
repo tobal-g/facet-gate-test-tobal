@@ -37,16 +37,24 @@ rationale. Do not infer severity from novelty, convention, or scanner output alo
   code and test evidence resolve what the implementation actually does.
 - Read existing conversations and avoid duplicate comments. Add new evidence to the
   existing thread instead.
-- Prefer a concise top-level review summary with file and line links. Do not create an
+- Prefer one concise top-level review comment with file and line links. Do not create an
   inline thread whose unresolved state can unintentionally block an otherwise advisory
   review.
 
 ## Writing
 
-Write direct, concise, factual Plain English. Focus on important behavior, impact, and
-evidence. Omit unnecessary adjectives, repeated context, and details that do not help a
-maintainer understand or act on the point. Mention files and lines only when they are
-useful for locating or understanding the evidence.
+Write direct, concise, factual Plain English, in the voice of a teammate sharing
+observations. Phrase every point as information for the maintainers, not as a demand:
+state what the code does and why it matters, never "you must" or remediation orders.
+Focus on important behavior, impact, and evidence. Omit unnecessary adjectives, repeated
+context, and details that do not help a maintainer understand or act on the point.
+Mention files and lines only when they are useful for locating or understanding the
+evidence.
+
+Public comments never cite rule IDs, severity labels, or the words "rulebook",
+"standard", "violation", or "advisory"; describe the issue itself in ordinary
+smart-contract engineering language. Rule IDs and severities belong in the internal
+technical analysis that the workflow writes to its logs.
 
 Each point should normally use no more than two short sentences unless more is necessary
 for accuracy. Scale the response to the complexity and importance of the review. Aim for
@@ -96,23 +104,29 @@ request records it for future reviews rather than delaying the current conversat
 
 ## Review Shape
 
-Use only the sections that contain useful content:
+The automatic review comment is a plain bullet list of the substantive points and
+nothing else: no headings, no verdict, no summary paragraph, no trace narrative, no
+verification section. One bullet per point, one or two short sentences each. Questions
+to maintainers appear as ordinary bullets alongside findings and suggestions.
 
 ```text
-## Findings
-- <path, effect, evidence>
-
-## Questions
-- <context needed and why it matters>
-
-## Suggestions
-- <improvement and rationale>
-
-## Verification
-- <checks, tests, and limitations>
+- <what the code does, why it matters, where>
+- <question for maintainers, and why the answer matters>
 ```
 
+Unverified leads that could not be confirmed go as bullets inside a single collapsed
+block at the end:
+
+```text
+<details><summary>Unconfirmed notes</summary>
+
+- <lead and what remains unverified>
+</details>
+```
+
+When there are no substantive points, the comment is a single conversational sentence
+saying the review traced the change and found nothing to flag, without implying
+approval or making the merge decision.
+
 Do not repeat ordinary CI output unless it changes the analysis. On an automatic rerun,
-do not post when there is no new useful information, or post one brief status only when
-needed. If no concrete issues were found and a status is useful, say that without
-implying approval or making the merge decision.
+do not post when there is no new useful information beyond the existing comment.

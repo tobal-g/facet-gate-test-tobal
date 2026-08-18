@@ -19,6 +19,24 @@ def job(name: str) -> str:
 
 
 class ClaudeWorkflowContractTests(unittest.TestCase):
+    def test_automatic_review_uses_protected_workflow_and_validated_merge(self):
+        trigger = WORKFLOW.split("permissions:", 1)[0]
+        context = job("review-context")
+        automatic = job("automatic-review")
+
+        self.assertIn("pull_request_target:", trigger)
+        self.assertNotRegex(trigger, re.compile(r"^  pull_request:\s*$", re.MULTILINE))
+        self.assertIn("github.event_name == 'pull_request_target'", context)
+        self.assertIn("Resolve current synthetic PR merge", context)
+        self.assertIn("pull-requests: read", context)
+        self.assertIn("ref: `heads/${defaultBranch}`", context)
+        self.assertIn("parents[0] === baseRef.object.sha", context)
+        self.assertIn("parents[1] === pull.head.sha", context)
+        self.assertNotIn("parents[0] === pull.base.sha", context)
+        self.assertIn("needs.review-context.outputs.merge_sha != ''", automatic)
+        self.assertIn("ref: ${{ needs.review-context.outputs.merge_sha }}", automatic)
+        self.assertNotIn("ref: ${{ github.sha }}", WORKFLOW)
+
     def test_automatic_review_reads_ci_without_executing_pr_code(self):
         automatic = job("automatic-review")
 
@@ -92,8 +110,11 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("Bash(gh pr comment:*)", automatic)
         self.assertIn("--json-schema", automatic)
         self.assertIn("pull-requests: write", publisher)
+        self.assertIn("contents: read", publisher)
         self.assertNotIn("contents: write", publisher)
-        self.assertIn("Pull request eligibility or head changed", publisher)
+        self.assertIn("baseRef.object.sha !== process.env.REVIEWED_BASE", publisher)
+        self.assertIn("Pull request eligibility, base, or head changed", publisher)
+        self.assertEqual(publisher.count("await assertCurrent();"), 2)
 
     def test_pr_authored_claude_instructions_are_quarantined(self):
         automatic = job("automatic-review")
@@ -148,6 +169,29 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
         self.assertIn("only source of repository instructions", comment)
         self.assertIn("Do not execute PR code", comment)
         self.assertIn("Automated learning may modify only `REVIEW.md`", comment)
+
+    def test_technical_analysis_is_logged_but_never_published(self):
+        automatic = job("automatic-review")
+        publisher = job("publish-automatic-review")
+
+        self.assertIn('"technical_analysis":{"type":"string","minLength":1}', automatic)
+        self.assertIn('"required":["response","technical_analysis"]', automatic)
+        self.assertIn("- name: Log technical analysis", automatic)
+        self.assertIn("Claude technical analysis (internal)", automatic)
+        self.assertNotIn("technical_analysis", publisher)
+        self.assertIn("review.response", publisher)
+
+    def test_public_output_is_plain_conversational_bullets(self):
+        automatic = job("automatic-review")
+        comment = job("comment-analysis")
+
+        self.assertIn("plain bullet list", automatic)
+        self.assertIn("never mention rule IDs", automatic)
+        self.assertIn("never copy or paraphrase `technical_analysis`", automatic)
+        self.assertIn("single conversational sentence", automatic)
+        self.assertNotIn("PASS", automatic)
+        self.assertNotIn("FAIL", automatic)
+        self.assertIn("plain conversational English", comment)
 
     def test_external_actions_are_pinned(self):
         uses = re.findall(r"^\s+uses:\s+([^\s#]+)", WORKFLOW, re.MULTILINE)

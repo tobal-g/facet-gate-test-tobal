@@ -8,8 +8,8 @@ over custody, so facet changes are a primary security boundary.
 ## Working On Facets
 
 - Read `REVIEW.md` for collaborative review behavior.
-- Read `standards/FACET_RULEBOOK.md` for security invariants, preferred patterns,
-  review questions, and accepted reasoning.
+- Read `standards/FACET_RULEBOOK.md` for the technical facet-submission rules,
+  reviewer checks, and accepted reasoning.
 - Read `standards/ADVERSARIAL_REVIEW.md` before reviewing or self-reviewing a facet.
 - Prefer a focused design spec in `specs/<dir>.md` before implementing a new
   integration. Maintainers may accept contextual exceptions or follow-up documentation.
