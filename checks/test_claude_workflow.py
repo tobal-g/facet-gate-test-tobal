@@ -186,6 +186,8 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
         comment = job("comment-analysis")
 
         self.assertIn("plain bullet list", automatic)
+        self.assertIn("diff scope path-by-path", automatic)
+        self.assertIn("line-by-line for changes to existing lines", automatic)
         self.assertIn("never mention rule IDs", automatic)
         self.assertIn("never copy or paraphrase `technical_analysis`", automatic)
         self.assertIn("single conversational sentence", automatic)

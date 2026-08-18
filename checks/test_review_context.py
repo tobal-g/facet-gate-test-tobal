@@ -232,6 +232,43 @@ class ReviewContextTests(unittest.TestCase):
             lines,
         )
 
+    def test_diff_scope_evidence_groups_paths_and_counts_shared_lines(self):
+        evidence = self.collect()["diff_scope_evidence"]
+
+        self.assertTrue(evidence["applicable"])
+        self.assertEqual(evidence["touched_facet_dirs"], ["risky"])
+        self.assertEqual(evidence["facet_names"], ["Risky"])
+        for path in (
+            "src/facets/risky/RiskyFacet.sol",
+            "test/mainnet-fork/Risky.t.sol",
+            "test/integration/facets/RiskyFacet.t.sol",
+            "docs/RISKY_INTEGRATION.md",
+        ):
+            self.assertIn(path, evidence["facet_owned_paths"])
+
+        shared = {item["path"]: item for item in evidence["shared_paths"]}
+        fork_base = shared["test/mainnet-fork/ForkTestBase.t.sol"]
+        self.assertEqual(fork_base["addition_lines"], 1)
+        self.assertEqual(fork_base["deletion_lines"], 1)
+        self.assertFalse(fork_base["additions_only"])
+        threat_model = shared["docs/THREAT_MODEL.md"]
+        self.assertEqual(threat_model["deletion_lines"], 0)
+        self.assertTrue(threat_model["additions_only"])
+
+        self.assertIn("lib/example/README.md", evidence["dependency_paths"])
+        for path in (
+            "README.md",
+            "src/Controller.sol",
+            "specs/risky.md",
+            "checks/example.txt",
+            "docs/NEW_NAME.md",
+            "docs/OLD_NAME.md",
+        ):
+            self.assertIn(path, evidence["unmatched_paths"])
+        self.assertNotIn(
+            "test/integration/facets/RiskyFacet.t.sol", evidence["unmatched_paths"]
+        )
+
     def test_facet_paths_are_explicit_observations(self):
         facet = self.collect()["facets"][0]
 

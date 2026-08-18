@@ -273,6 +273,105 @@ def shared_hunks(
     return observations
 
 
+def diff_scope_evidence(
+    changes: list[dict],
+    shared_observations: list[dict],
+    review_entries: dict[str, dict[str, str]],
+    merge_entries: dict[str, dict[str, str]],
+) -> dict:
+    facet_dirs = touched_facet_dirs(changes)
+    names = set()
+    for directory in facet_dirs:
+        name = (
+            facet_name_from_tree(review_entries, directory)
+            or facet_name_from_tree(merge_entries, directory)
+            or facet_name_from_changes(changes, directory)
+        )
+        if name:
+            names.add(name)
+
+    def facet_owned(path: str) -> bool:
+        for directory in facet_dirs:
+            if path.startswith(f"src/facets/{directory}/"):
+                return True
+        for name in names:
+            escaped = re.escape(name)
+            if re.fullmatch(rf"test/mainnet-fork/{escaped}[^/]*\.t\.sol", path):
+                return True
+            if path in (
+                f"test/base-fork/{name}.t.sol",
+                f"test/avalanche-fork/{name}.t.sol",
+            ):
+                return True
+            if path == f"test/integration/facets/{name}Facet.t.sol":
+                return True
+            if re.fullmatch(rf"test/unit/{escaped}[^/]*\.t\.sol", path):
+                return True
+            if path == f"docs/{name.upper()}_INTEGRATION.md":
+                return True
+        return False
+
+    line_counts = {}
+    for item in shared_observations:
+        additions = deletions = 0
+        for hunk in item["hunks"]:
+            for line in hunk["lines"]:
+                if line["kind"] == "addition":
+                    additions += 1
+                elif line["kind"] == "deletion":
+                    deletions += 1
+        line_counts[item["path"]] = {
+            "addition_lines": additions,
+            "deletion_lines": deletions,
+            "binary": item["binary"],
+            "additions_only": not item["binary"] and deletions == 0,
+        }
+
+    facet_owned_paths = set()
+    shared_paths = {}
+    dependency_paths = set()
+    unmatched_paths = set()
+    for change in changes:
+        for path in (change["path"], change.get("old_path")):
+            if not path:
+                continue
+            if path in SHARED_FILES:
+                entry = {"path": path}
+                entry.update(
+                    line_counts.get(
+                        path,
+                        {
+                            "addition_lines": None,
+                            "deletion_lines": None,
+                            "binary": None,
+                            "additions_only": None,
+                        },
+                    )
+                )
+                shared_paths[path] = entry
+            elif facet_owned(path):
+                facet_owned_paths.add(path)
+            elif path in {".gitmodules", "foundry.toml", "foundry.lock"} or path.startswith(
+                "lib/"
+            ):
+                dependency_paths.add(path)
+            else:
+                unmatched_paths.add(path)
+    return {
+        "scope": (
+            "changed paths grouped by the facet-submission path conventions; "
+            "groupings are observational"
+        ),
+        "applicable": bool(facet_dirs),
+        "touched_facet_dirs": facet_dirs,
+        "facet_names": sorted(names),
+        "facet_owned_paths": sorted(facet_owned_paths),
+        "shared_paths": [shared_paths[path] for path in sorted(shared_paths)],
+        "dependency_paths": sorted(dependency_paths),
+        "unmatched_paths": sorted(unmatched_paths),
+    }
+
+
 def parse_frontmatter(text: str | None) -> dict[str, str | list[str]]:
     if not text or not text.startswith("---"):
         return {}
@@ -635,6 +734,7 @@ def collect_context(repo_path: Path, base: str, head: str, tree: str | None) -> 
     merge_entries = repo.tree_entries(merge_tree)
     changes = changed_files(repo, merge_base, head_commit)
     facet_dirs = touched_facet_dirs(changes)
+    shared_observations = shared_hunks(repo, merge_base, head_commit, changes)
 
     return {
         "schema_version": 1,
@@ -650,7 +750,10 @@ def collect_context(repo_path: Path, base: str, head: str, tree: str | None) -> 
             "scope_derivation": "three-dot merge-base to head",
         },
         "changed_files": changes,
-        "shared_file_hunks": shared_hunks(repo, merge_base, head_commit, changes),
+        "shared_file_hunks": shared_observations,
+        "diff_scope_evidence": diff_scope_evidence(
+            changes, shared_observations, review_entries, merge_entries
+        ),
         "facets": facet_observations(repo, review_entries, merge_entries, changes),
         "dependencies": dependency_evidence(changes),
         "authority_evidence": authority_evidence(repo, review_entries, facet_dirs),
