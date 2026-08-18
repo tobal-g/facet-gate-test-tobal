@@ -194,6 +194,10 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("PASS", automatic)
         self.assertNotIn("FAIL", automatic)
         self.assertIn("plain conversational English", comment)
+        self.assertIn(
+            "include line numbers only when they come from a source that preserves",
+            comment,
+        )
 
     def test_external_actions_are_pinned(self):
         uses = re.findall(r"^\s+uses:\s+([^\s#]+)", WORKFLOW, re.MULTILINE)
