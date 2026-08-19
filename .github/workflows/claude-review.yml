@@ -420,7 +420,7 @@ jobs:
 
             When `explicit_request` is true, return a non-empty `response` that directly answers the request. Otherwise return `response` only when Claude should acknowledge a changed conclusion or useful clarification; unrelated comments use an empty string. Write `response` as a teammate in plain conversational English: short, direct prose or simple bullets, no headings, verdicts, or severity labels, and no mention of rule IDs, the rulebook, or the standards. This job has no checkout of the pull request head, so cite file paths and symbols freely but include line numbers only when they come from a source that preserves real file line numbering; otherwise omit them.
 
-            Set `reusable` only for a durable principle supported by the code and conversation, not a single-PR exception. Automated learning may modify only `REVIEW.md`: when reusable, return its complete proposed contents in `review_md`, making the smallest focused rewrite or clarification and avoiding a transcript of individual decisions. Otherwise return an empty `review_md`. Never propose an automated standards change. The fixed publishers will post the response and open any separate guidance pull request after this read-only analysis.
+            Set `reusable` only for a durable principle supported by the code and conversation, not a single-PR exception. Automated learning may modify only `REVIEW.md`: when reusable, return its complete proposed contents in `review_md`, making the smallest focused rewrite or clarification and avoiding a transcript of individual decisions. Otherwise return an empty `review_md`. Never propose an automated standards change. When `review_md` is non-empty, state in `response` that you are proposing an edit to `REVIEW.md` and summarize the edit in one short phrase; do not invent a pull request number — a separate fixed comment will link the pull request. The fixed publishers will post the response and open any separate guidance pull request after this read-only analysis.
           claude_args: |
             --model claude-fable-5
             --fallback-model opus
@@ -677,7 +677,7 @@ jobs:
               comment.user?.login === 'github-actions[bot]' &&
               comment.body?.startsWith(marker)
             );
-            const body = `${marker}\nThis looked like a reusable lesson, so I proposed a guidance update in #${guidancePull.number} for you to review.`;
+            const body = `${marker}\nI proposed an edit to \`REVIEW.md\` capturing this in #${guidancePull.number} — it goes through your normal review.`;
             if (existing) {
               await github.rest.issues.updateComment({
                 owner,

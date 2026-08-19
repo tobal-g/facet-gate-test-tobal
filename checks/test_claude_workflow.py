@@ -202,6 +202,8 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
             "include line numbers only when they come from a source that preserves",
             comment,
         )
+        self.assertIn("proposing an edit to `REVIEW.md`", comment)
+        self.assertIn("I proposed an edit to \\`REVIEW.md\\`", job("publish-guidance"))
 
     def test_embedded_github_scripts_are_valid_javascript(self):
         if shutil.which("node") is None:
