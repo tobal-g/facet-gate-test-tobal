@@ -647,17 +647,17 @@ jobs:
               base,
               per_page: 100,
             });
-            let pull = openPulls[0];
-            if (pull) {
-              ({ data: pull } = await github.rest.pulls.update({
+            let guidancePull = openPulls[0];
+            if (guidancePull) {
+              ({ data: guidancePull } = await github.rest.pulls.update({
                 owner,
                 repo,
-                pull_number: pull.number,
+                pull_number: guidancePull.number,
                 title: 'docs: refine Claude review guidance',
                 body: pullBody,
               }));
             } else {
-              ({ data: pull } = await github.rest.pulls.create({
+              ({ data: guidancePull } = await github.rest.pulls.create({
                 owner,
                 repo,
                 head: branch,
@@ -677,7 +677,7 @@ jobs:
               comment.user?.login === 'github-actions[bot]' &&
               comment.body?.startsWith(marker)
             );
-            const body = `${marker}\nThis looked like a reusable lesson, so I proposed a guidance update in #${pull.number} for you to review.`;
+            const body = `${marker}\nThis looked like a reusable lesson, so I proposed a guidance update in #${guidancePull.number} for you to review.`;
             if (existing) {
               await github.rest.issues.updateComment({
                 owner,

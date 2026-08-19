@@ -1,4 +1,8 @@
 import re
+import shutil
+import subprocess
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -198,6 +202,35 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
             "include line numbers only when they come from a source that preserves",
             comment,
         )
+
+    def test_embedded_github_scripts_are_valid_javascript(self):
+        if shutil.which("node") is None:
+            self.skipTest("node is unavailable")
+        scripts = re.findall(
+            r"^          script: \|\n((?:            .*\n|\n)+)",
+            WORKFLOW,
+            re.MULTILINE,
+        )
+
+        self.assertGreaterEqual(len(scripts), 3)
+        for index, script in enumerate(scripts):
+            # github-script runs the block inside one async function scope, so
+            # duplicate const/let declarations are parse-time errors there.
+            wrapped = (
+                "async function __check__(github, context, core) {\n"
+                + textwrap.dedent(script)
+                + "\n}\n"
+            )
+            with tempfile.NamedTemporaryFile("w", suffix=".js") as file:
+                file.write(wrapped)
+                file.flush()
+                result = subprocess.run(
+                    ["node", "--check", file.name],
+                    capture_output=True,
+                    text=True,
+                )
+            with self.subTest(script=index):
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_external_actions_are_pinned(self):
         uses = re.findall(r"^\s+uses:\s+([^\s#]+)", WORKFLOW, re.MULTILINE)
