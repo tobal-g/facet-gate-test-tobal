@@ -289,8 +289,6 @@ class ReviewContextTests(unittest.TestCase):
         self.assertTrue(fork_paths["test/mainnet-fork/Risky.t.sol"]["exists_as_regular_file"])
         absent = fork_paths["test/base-fork/Risky.t.sol"]
         self.assertFalse(absent["exists_as_regular_file"])
-        self.assertIn("absent", absent["observation"])
-        self.assertNotIn("require", absent["observation"])
         self.assertTrue(facet["unit_version_test"]["exists_as_regular_file"])
         self.assertFalse(facet["unit_version_test"]["changed"])
 

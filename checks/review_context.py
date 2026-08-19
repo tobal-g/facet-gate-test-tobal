@@ -411,11 +411,6 @@ def path_observation(
         "changed": change is not None,
         "status": change["status"] if change else None,
         "change_path_role": matched_change[1] if matched_change else None,
-        "observation": (
-            "present as a regular file in the review tree"
-            if regular
-            else "absent as a regular file from the review tree"
-        ),
     }
 
 

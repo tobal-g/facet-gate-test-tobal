@@ -84,10 +84,20 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
         comment = job("comment-analysis")
         self.assertIn("Resolve pull request eligibility", comment)
         self.assertIn(
-            '[[ "$base_ref" == "$DEFAULT_BRANCH" && "$state" == "open" ]]',
+            '[[ "$base_ref" == "$DEFAULT_BRANCH" && "$state" == "open" '
+            '&& "$head_repo" == "$GITHUB_REPOSITORY" ]]',
             comment,
         )
         self.assertIn("if: steps.pr.outputs.eligible == 'true'", comment)
+
+    def test_secret_bearing_jobs_reject_fork_pull_requests(self):
+        self.assertIn(
+            "github.event.pull_request.head.repo.full_name == github.repository",
+            job("automatic-review"),
+        )
+        comment = job("comment-analysis")
+        self.assertIn("jq -r '.head.repo.full_name'", comment)
+        self.assertIn('"$head_repo" == "$GITHUB_REPOSITORY"', comment)
 
     def test_comments_use_one_read_only_structured_analysis(self):
         self.assertNotIn("  claude-conversation:", WORKFLOW)
@@ -118,7 +128,7 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("contents: write", publisher)
         self.assertIn("baseRef.object.sha !== process.env.REVIEWED_BASE", publisher)
         self.assertIn("Pull request eligibility, base, or head changed", publisher)
-        self.assertEqual(publisher.count("await assertCurrent();"), 2)
+        self.assertEqual(publisher.count("await assertCurrent();"), 1)
 
     def test_pr_authored_claude_instructions_are_quarantined(self):
         automatic = job("automatic-review")
@@ -202,7 +212,6 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
             "include line numbers only when they come from a source that preserves",
             comment,
         )
-        self.assertIn("proposing an edit to `REVIEW.md`", comment)
         self.assertIn("I proposed an edit to \\`REVIEW.md\\`", job("publish-guidance"))
 
     def test_embedded_github_scripts_are_valid_javascript(self):
