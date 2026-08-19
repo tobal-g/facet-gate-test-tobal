@@ -36,8 +36,8 @@ Fork tests require the applicable `MAINNET_RPC_URL`, `BASE_RPC_URL`, and
 
 ## Review Writing
 
-Follow `REVIEW.md` for review categories, writing and response behavior, budgets, and
-output shape.
+Follow `REVIEW.md` for evidence, writing and response behavior, budgets, and output
+shape.
 
 ## Security Context
 

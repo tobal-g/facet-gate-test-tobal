@@ -2,8 +2,8 @@
 
 This method helps reviewers investigate facets as security-critical Controller code.
 
-Read `REVIEW.md` first for general review categories, writing and response behavior,
-budgets, and output shape. Read `standards/FACET_RULEBOOK.md` for technical guidance.
+Read `REVIEW.md` first for general evidence, writing and response behavior, budgets,
+and output shape. Read `standards/FACET_RULEBOOK.md` for technical guidance.
 
 ## Posture
 
