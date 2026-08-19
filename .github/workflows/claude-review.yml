@@ -267,7 +267,7 @@ jobs:
             --model claude-fable-5
             --fallback-model opus
             --max-turns 40
-            --allowedTools "Read,Grep,Glob,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*),Bash(gh run view:*),Bash(gh api --method GET:*),Bash(python3 checks/check_storage.py:*)"
+            --allowedTools "Read,Grep,Glob,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*),Bash(gh run view:*),Bash(gh api --method GET:*),Bash(python3 checks/check_storage.py:*),Bash(python3 checks/check_forbidden.py:*),Bash(git log:*),Bash(git show:*),Bash(git cat-file:*),Bash(git ls-tree:*),Bash(git diff --no-ext-diff:*)"
             --json-schema '{"type":"object","properties":{"response":{"type":"string"},"technical_analysis":{"type":"string","minLength":1}},"required":["response","technical_analysis"]}'
 
       - name: Log technical analysis
