@@ -38,6 +38,7 @@ jobs:
       github.event_name == 'pull_request_target' &&
       github.event.pull_request.base.ref == github.event.repository.default_branch
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     continue-on-error: true
     outputs:
       base_sha: ${{ steps.merge.outputs.base_sha }}
@@ -166,9 +167,9 @@ jobs:
       github.event_name == 'pull_request_target' &&
       needs.review-context.outputs.merge_sha != '' &&
       github.event.pull_request.base.ref == github.event.repository.default_branch &&
-      github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     outputs:
       result: ${{ steps.review.outputs.structured_output }}
       reviewed_base: ${{ needs.review-context.outputs.base_sha }}
@@ -245,6 +246,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          allowed_non_write_users: "*"
           additional_permissions: |
             actions: read
           include_fix_links: false
@@ -357,6 +359,7 @@ jobs:
        github.event.comment.author_association == 'MEMBER' ||
        github.event.comment.author_association == 'COLLABORATOR')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       explicit_request: ${{ contains(github.event.comment.body, '@claude') }}
       guidance_sha: ${{ steps.guidance.outputs.commit }}
@@ -380,14 +383,13 @@ jobs:
           )
           base_ref=$(jq -r '.base.ref' <<< "$pull")
           head_sha=$(jq -r '.head.sha' <<< "$pull")
-          head_repo=$(jq -r '.head.repo.full_name' <<< "$pull")
           state=$(jq -r '.state' <<< "$pull")
           echo "head=$head_sha" >> "$GITHUB_OUTPUT"
-          if [[ "$base_ref" == "$DEFAULT_BRANCH" && "$state" == "open" && "$head_repo" == "$GITHUB_REPOSITORY" ]]; then
+          if [[ "$base_ref" == "$DEFAULT_BRANCH" && "$state" == "open" ]]; then
             echo "eligible=true" >> "$GITHUB_OUTPUT"
           else
             echo "eligible=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping Claude: PR state/base/head-repo '$state/$base_ref/$head_repo' is not eligible."
+            echo "Skipping Claude: PR state/base '$state/$base_ref' is not eligible."
           fi
 
       # Comment events run from the protected default branch. Never replace this

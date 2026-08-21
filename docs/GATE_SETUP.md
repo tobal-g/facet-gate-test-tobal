@@ -19,9 +19,10 @@ test, repository coverage, and human-review requirements remain independent.
    while keeping ordinary CI checks.
 5. Enable privileged review only for pull requests targeting the protected default
    branch. Automatic review uses `pull_request_target` so its workflow definition always
-   comes from the protected default branch, and remains limited to same-repository heads.
-   Fork submissions and comment-triggered runs must not execute pull-request-controlled
-   code with base repository credentials.
+   comes from the protected default branch. It accepts fork submissions through the
+   Claude action's non-write-user isolation, with read-only permissions and without
+   executing pull-request-controlled code. Comment-triggered runs remain maintainer-only
+   and must not execute pull-request-controlled code with base repository credentials.
 6. Support maintainer `@claude` interactions through top-level pull-request comments.
    Resolve the target pull request first, reject closed or non-default-base pull requests,
    and run one structured read-only analysis from a protected default-branch checkout. A
@@ -55,10 +56,11 @@ automatic run because its proposed copy no longer subscribes to `pull_request` w
 default-branch copy does not yet subscribe to `pull_request_target`. Later pull requests
 cannot replace the protected workflow definition with their proposed copy.
 
-The automatic job is limited to non-draft, same-repository pull requests targeting the
-default branch. The secret-bearing job definition comes from the protected default
-branch, while the repository root contains guidance from the exact validated base SHA
-(the pinned Claude action may restore protected files from the current base branch).
+The automatic job is limited to non-draft pull requests targeting the default branch,
+including fork submissions. The secret-bearing job definition comes from the protected
+default branch, while the repository root contains guidance from the exact validated
+base SHA (the pinned Claude action may restore protected files from the current base
+branch).
 The synthetic merge is isolated under `pr-merge/` with recursive dependencies. The job
 never executes pull-request code and receives no RPC variables. Ordinary CI owns build,
 test, and coverage execution; the review captures its current check state and may read
@@ -135,12 +137,13 @@ After workflow changes are reviewed:
   read ordinary CI status;
 - force a Claude action or turn-budget failure and confirm the non-required check fails
   visibly without blocking merge;
-- test automatic review and ordinary maintainer replies on a same-repository branch;
+- test automatic review and ordinary maintainer replies on same-repository and fork branches;
 - test that a pull request which changes `claude-review.yml` still runs the protected
   default-branch workflow definition and reviews the validated synthetic merge;
 - test that stale events and conflicted pull requests do not start automatic review;
 - test that a base-tip change before publication prevents the automatic comment;
-- test that an untrusted fork cannot access secrets or execute privileged code;
+- test that a fork receives an automatic review without executing pull-request code, and
+  that non-maintainer `@claude` comments do not start comment analysis;
 - test that an updated head may receive a new review, while a run with no new useful
   information avoids posting or posts only a brief status when needed;
 - test that every direct `@claude` trigger receives one marker-keyed top-level response

@@ -84,20 +84,33 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
         comment = job("comment-analysis")
         self.assertIn("Resolve pull request eligibility", comment)
         self.assertIn(
-            '[[ "$base_ref" == "$DEFAULT_BRANCH" && "$state" == "open" '
-            '&& "$head_repo" == "$GITHUB_REPOSITORY" ]]',
+            '[[ "$base_ref" == "$DEFAULT_BRANCH" && "$state" == "open" ]]',
             comment,
         )
         self.assertIn("if: steps.pr.outputs.eligible == 'true'", comment)
 
-    def test_secret_bearing_jobs_reject_fork_pull_requests(self):
-        self.assertIn(
+    def test_automatic_review_supports_forks_with_non_write_user_isolation(self):
+        automatic = job("automatic-review")
+
+        self.assertNotIn(
             "github.event.pull_request.head.repo.full_name == github.repository",
-            job("automatic-review"),
+            automatic,
         )
+        self.assertIn('allowed_non_write_users: "*"', automatic)
+
+    def test_comment_analysis_remains_maintainer_only_on_forks(self):
         comment = job("comment-analysis")
-        self.assertIn("jq -r '.head.repo.full_name'", comment)
-        self.assertIn('"$head_repo" == "$GITHUB_REPOSITORY"', comment)
+
+        self.assertNotIn("jq -r '.head.repo.full_name'", comment)
+        self.assertNotIn("allowed_non_write_users", comment)
+        self.assertIn("github.event.comment.author_association == 'OWNER'", comment)
+        self.assertIn("github.event.comment.author_association == 'MEMBER'", comment)
+        self.assertIn("github.event.comment.author_association == 'COLLABORATOR'", comment)
+
+    def test_untrusted_and_model_jobs_have_timeouts(self):
+        self.assertIn("timeout-minutes: 15", job("review-context"))
+        self.assertIn("timeout-minutes: 60", job("automatic-review"))
+        self.assertIn("timeout-minutes: 30", job("comment-analysis"))
 
     def test_comments_use_one_read_only_structured_analysis(self):
         self.assertNotIn("  claude-conversation:", WORKFLOW)
