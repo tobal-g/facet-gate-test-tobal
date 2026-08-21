@@ -124,6 +124,58 @@ Uniswap V4 pools must be seeded with initial liquidity before use. Seeding must 
 
 ---
 
+## DualPool Integration
+
+DualPool pools are Uniswap V4 pools whose liquidity is provisioned just-in-time by the DualPoolHook from hook-held (and ERC-4626 rehypothecated) reserves. They cannot be onboarded to the `UniswapV4Facet` for liquidity provision because the hook blocks LP entry through the PositionManager (entry and exit go through the hook's own share-based functions), and the `UniswapV4Facet` only allows hookless pools. The `DualPoolFacet` is a rate-limited LP allocator: the hook is owned by governance (the Spark Proxy) and its pools are permissionless, so pool lifecycle, configuration, and incident response are operated by governance directly on the hook, and the ALMProxy enters and exits as a regular LP. Swaps through DualPool pools go through the `UniswapV4Facet` swap path.
+
+One facet instance is bound to one hook deployment via an immutable. The hook has no poolId to PoolKey registry, so interactive functions take the full `PoolKey` from calldata and derive `poolId = keccak256(abi.encode(key))`; `key.hooks` must match the facet's hook, so a fabricated key can only reach a disabled configuration.
+
+### Supported Operations
+
+- **Deposits:** Mint pool shares against both tokens (`deposit`)
+- **Withdrawals:** Burn pool shares for both tokens (`withdraw`); exits keep working while a pool is paused
+
+### Roles
+
+- **`DEFAULT_ADMIN_ROLE`:** The per-pool `maxSlippage` and `priceRatio` that denominate the allocator value floors
+- **`ALLOCATOR_ROLE`:** Rate-limited `deposit` and `withdraw`
+
+Hook-side operations (pool creation, genesis bootstrap, JIT distribution updates, external deposit gating, pause and resume, vault approval levers) are the hook owner's, i.e. governance acting directly on the hook rather than through the facet.
+
+### Rate Limiting
+
+DualPool operations use several rate limit keys per pool:
+
+- **Aggregate deposit rate limit:** Controls the 1e18-normalized value deposited into the pool across both tokens
+- **Asset deposit rate limits:** Controls the value deposited per token
+- **Aggregate withdraw rate limit:** Controls the 1e18-normalized value withdrawn from the pool across both tokens
+- **Asset withdraw rate limits:** Controls the value withdrawn per token
+
+Deposit and withdraw decrements are measured from ALMProxy balance deltas.
+
+### Slippage Protection
+
+Both allocator value paths are floored by the per-pool `maxSlippage` (zero disables the pool), computed onchain at execution time so a compromised allocator cannot weaken them:
+
+- **`deposit`:** After the deposit, the minted shares must be redeemable (pro rata, via `previewWithdraw`) for at least `maxSlippage` of the value paid. This round-trip floor catches share-price skew (donation-style manipulation, vault share-price moves, hook mis-accounting) that per-token `amountMax` caps cannot express.
+- **`withdraw`:** The caller-supplied minimums must be worth at least `maxSlippage` of the `previewWithdraw` value of the shares burned.
+
+Each floor compares an aggregate value across both currencies rather than per-token amounts, because the token split of a deposit or withdrawal moves with pool price while the total value does not. Making those aggregates comparable requires knowing what one currency is worth in terms of the other, which is the per-pool `priceRatio`: the value of one whole unit of `currency1` in whole units of `currency0`, in 1e18 precision. A pegged pair is `1e18`.
+
+Both halves must be non-zero before any allocator path opens, so a pool cannot be onboarded with floors that silently assume parity. For a non-pegged pair the ratio is load-bearing and governance must keep it current: a stale ratio weakens both floors in proportion to its drift from the true price.
+
+### Requirements
+
+- `maxSlippage` and `priceRatio` must both be configured per pool; either left at zero disables allocator operations.
+- `maxSlippage` is capped at `1e18` and must be set strictly below it for `deposit` to be usable. The deposit floor compares what the minted shares redeem for against what was paid, and the hook rounds the deposit up while rounding the redemption down, so the round trip is lossy by design. At exactly `1e18`, `withdraw` still works but every `deposit` reverts.
+- A non-pegged pair requires governance to maintain `priceRatio` as the market moves. Pegged stablecoin pairs (`priceRatio = 1e18`) are the intended case and need no maintenance.
+- Deposits require authorization on the hook side: external deposits must be enabled for the pool, which is the intended permissionless configuration.
+- Pool shares are pool-scoped and non-transferable; the only exit is `removeLiquidity`. Net asset accounting should read `previewWithdraw(key, sharesOf(key, proxy))`.
+- When the pool's `minDepositBlocks` is non-zero, a withdrawal in the same block as a deposit reverts, and each deposit refreshes the lock for the ALMProxy's entire position in that pool. Allocator automation must sequence accordingly. Prefer `minDepositBlocks = 0` unless the hook's anti-fee-sniping property is specifically wanted: the lock is keyed on the depositor, and the ALMProxy is always the depositor, so any deposit, including a dust one, defers the whole position's exit. Note that a compromised allocator can also use a dust deposit to defer exits; the mitigation is the freezer removing the allocator role.
+- The hook owner can pause pools, change distributions, and configures the ERC-4626 vaults that rehypothecate pool assets. `removeLiquidity` stays open under pause and needs no allowance, but a bricked vault can impair exits up to the vault-held portion. With governance as the hook owner these levers stay in-house; sizing via rate limits still bounds vault-side impairment.
+
+---
+
 ## OTC Swaps (Offchain Swap Support)
 
 The OTC swap module allows offchain swaps with OTC desks and exchanges while constraining capital outside the system.
