@@ -70,7 +70,7 @@ class ClaudeWorkflowContractTests(unittest.TestCase):
     def test_automatic_review_has_bounded_extra_capacity(self):
         automatic = job("automatic-review")
 
-        self.assertIn("--max-turns 40", automatic)
+        self.assertIn("--max-turns 100", automatic)
         self.assertIn("If a command is denied, do not retry it", automatic)
 
     def test_privileged_reviews_require_the_default_base(self):
